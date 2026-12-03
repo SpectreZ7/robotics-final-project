@@ -20,6 +20,7 @@ Reply: {"ok": true, "result": ...} or {"ok": false, "error": "..."}
 The laptop does all the thinking; this file should stay small.
 """
 import json
+import socket
 import socketserver
 import sys
 import time
@@ -123,11 +124,18 @@ class Handler(socketserver.StreamRequestHandler):
 
 
 class Server(socketserver.TCPServer):
+    # IPv6 socket on "::" also accepts IPv4 on Linux, so this serves both the USB
+    # link-local IPv6 address (fe80::...) and any IPv4 address the brick has.
+    address_family = socket.AF_INET6
     allow_reuse_address = True
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)  # accept IPv4 too
+        socketserver.TCPServer.server_bind(self)
 
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 5000
     print("motors found:", scan())
     print("listening on port", port)
-    Server(("0.0.0.0", port), Handler).serve_forever()
+    Server(("::", port), Handler).serve_forever()
