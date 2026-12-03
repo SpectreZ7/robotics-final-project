@@ -27,8 +27,12 @@ Marker IDs: 0-3 table corners, 10 tip, 11 elbow, 12 middle of link 2, 20+ obstac
 ### Calibrating the camera
 1. Tape corner markers 0-3 flat. Measure each marker's centre in cm from marker 0
    (x towards 1, y towards 2; 2 sits beside 0, 3 beside 1) and enter them in `config/workspace.json`.
-2. `python lab/calibrate_table.py --camera 1`, keep everything still, press `c`.
+2. Find the camera index first: `python lab/camera_test.py --camera 0` (then 1, 2...).
+   Then `python lab/calibrate_table.py --camera N`, keep everything still, press `c`.
 3. Check: place another marker at a ruler-measured spot; its label should match to ~0.5 cm.
+   Check near the edges and corners of the work area too, not only the centre: a 4-corner
+   calibration cannot see lens distortion (cheap wide-angle webcams), it only shows up there.
+   A 6 cm marker should be at least ~40-50 px wide in the image; if not, lower the camera.
 4. The arm markers sit higher than the table, so they need their own calibration:
    raise the corner markers to the arm-marker height (same blocks under each)
    and run with `--name arm`. Without this, parallax puts arm positions off by several cm.
