@@ -45,8 +45,18 @@ class Brick:
         """Absolute move to encoder position. Non-blocking: follow with wait()."""
         return self.call("move_to", port=port, pos=pos, dps=dps)
 
+    def move_many(self, targets, dps=90):
+        """Absolute move of several motors, timed to arrive together. Non-blocking.
+
+        targets: {port: encoder degrees}. Returns {"speeds": {port: dps used}}.
+        """
+        return self.call("move_many", targets=targets, dps=dps)
+
     def wait(self, ports=None, timeout=10.0):
-        """Block until motors stop. Returns {"done", "stalled", "timed_out"}."""
+        """Block until motors stop.
+
+        Returns {"done", "stalled", "timed_out", "finished_at": {port: s}, "trace"}.
+        """
         return self.call("wait", ports=ports, timeout=timeout)
 
     def stop(self):

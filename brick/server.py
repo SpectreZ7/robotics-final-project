@@ -12,6 +12,8 @@ Protocol: one JSON object per line in, one JSON object per line out.
     {"op": "reset", "ports": ["A"]}                 -> sets encoder to 0
     {"op": "move", "port": "A", "deg": 30, "dps": 90}       relative, non-blocking
     {"op": "move_to", "port": "A", "pos": 0, "dps": 90}     absolute, non-blocking
+    {"op": "move_many", "targets": {"A": 60, "C": 20}, "dps": 90}
+                         absolute, non-blocking; speeds scaled so all motors arrive together
     {"op": "wait", "ports": ["A"], "timeout": 10}   -> blocks until stopped; stops ALL motors on a stall
     {"op": "stop"}    brake all motors
     {"op": "coast"}   cut power to all motors
@@ -57,6 +59,29 @@ def stop_all(action="brake"):
         m.stop(stop_action=action)
 
 
+MIN_DPS = 5  # below this EV3 speed regulation gets jerky
+
+
+def move_many(targets, dps):
+    """Start several motors towards absolute targets so they all arrive together.
+
+    The motor with the longest way to go runs at dps; the others are slowed in
+    proportion. Moves under 1 degree are skipped.
+    """
+    targets = {p: int(round(v)) for p, v in targets.items()}
+    deltas = {p: abs(targets[p] - motor(p).position) for p in targets}
+    biggest = max(deltas.values()) if deltas else 0
+    speeds = {}
+    if biggest < 1:
+        return {"speeds": speeds}
+    for p, d in deltas.items():
+        if d >= 1:
+            speeds[p] = max(dps * d / biggest, MIN_DPS)
+    for p, s in speeds.items():  # start back-to-back to keep the skew small
+        motor(p).on_to_position(SpeedDPS(s), targets[p], brake=True, block=False)
+    return {"speeds": speeds}
+
+
 STALL_GRACE_S = 0.3   # ignore "stalled" right after a start: speed is still ~0 then
 STALL_HOLD_S = 0.1    # a real stall has to last this long
 
@@ -68,15 +93,20 @@ def wait(ports, timeout):
     """
     t0 = time.time()
     stall_since = {}
+    finished_at = {}
     trace = []
     last_trace = -1.0
 
     def result(done, stalled, timed_out):
-        return {"done": done, "stalled": stalled, "timed_out": timed_out, "trace": trace}
+        return {"done": done, "stalled": stalled, "timed_out": timed_out,
+                "finished_at": finished_at, "trace": trace}
 
     while True:
         t = time.time() - t0
         states = {p: motor(p).state for p in ports}
+        for p in ports:
+            if t > 0.05 and p not in finished_at and "running" not in states[p]:
+                finished_at[p] = round(t, 3)
         if t - last_trace >= 0.05 and len(trace) < 60:
             last_trace = t
             for p in ports:
@@ -116,9 +146,11 @@ def handle(cmd):
                                           brake=True, block=False)
         return None
     if op == "move_to":
-        motor(cmd["port"]).on_to_position(SpeedDPS(cmd.get("dps", 90)), cmd["pos"],
+        motor(cmd["port"]).on_to_position(SpeedDPS(cmd.get("dps", 90)), int(round(cmd["pos"])),
                                           brake=True, block=False)
         return None
+    if op == "move_many":
+        return move_many(cmd["targets"], float(cmd.get("dps", 90)))
     if op == "wait":
         return wait(ports_arg(cmd), cmd.get("timeout", 10.0))
     if op == "stop":
