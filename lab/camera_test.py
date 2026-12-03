@@ -54,7 +54,7 @@ def main():
         if chosen is None:
             for n, det in detectors.items():
                 corners, ids, _ = det.detectMarkers(gray)
-                if ids is not None:
+                if ids is not None and len(ids) > 0:  # OpenCV 5 returns [] instead of None
                     chosen = n
                     print("Markers are DICT_{} (found ids {})".format(n, sorted(ids.flatten().tolist())))
                     break
@@ -63,13 +63,18 @@ def main():
         else:
             corners, ids, _ = detectors[chosen].detectMarkers(gray)
 
-        if ids is not None:
+        if ids is not None and len(ids) > 0:
             cv2.aruco.drawDetectedMarkers(frame, corners, ids)
 
         now = time.time()
         fps = 0.9 * fps + 0.1 / max(now - t_prev, 1e-6)
         t_prev = now
         n = 0 if ids is None else len(ids)
+        if n and chosen is not None:
+            seen = sorted(ids.flatten().tolist())
+            if seen != getattr(main, "_last_seen", None):
+                print("ids in view:", seen)
+                main._last_seen = seen
         label = "dict: {}  markers: {}  fps: {:.0f}".format(chosen or "searching...", n, fps)
         cv2.putText(frame, label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
         cv2.imshow("ArUco test (q quit, s snapshot)", frame)

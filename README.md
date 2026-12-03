@@ -50,5 +50,6 @@ pip install -r requirements.txt
 Results from day 1 (fill in):
 - Motors: 
 - Brick IP / link that worked: 
-- ArUco dictionary: 
+- ArUco dictionary: DICT_4X4 family (detected with DICT_4X4_1000; ids 0 and 3 tested on Dec 3).
+  Use `--dict 4X4_1000` to skip auto-detect. Marker side length (mm): 
 - Backlash (mm at tip for ±10° wiggle): 
