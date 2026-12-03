@@ -82,8 +82,10 @@ def move_many(targets, dps):
     return {"speeds": speeds}
 
 
-STALL_GRACE_S = 0.3   # ignore "stalled" right after a start: speed is still ~0 then
-STALL_HOLD_S = 0.1    # a real stall has to last this long
+STALL_GRACE_S = 0.3    # ignore "stalled" right after a start: speed is still ~0 then
+STALL_NOMOVE_S = 0.3   # ...and only believe it if the encoder has not changed for this long.
+# ev3dev raises "stalled" spuriously at low speeds (~5-10 deg/s) while the motor is
+# still turning; a motor pressed against an obstacle stops changing position.
 
 
 def wait(ports, timeout):
@@ -92,7 +94,8 @@ def wait(ports, timeout):
     Returns a short trace of (t, port, position, state) so failures can be diagnosed.
     """
     t0 = time.time()
-    stall_since = {}
+    last_pos = {}
+    last_move = {}
     finished_at = {}
     trace = []
     last_trace = -1.0
@@ -112,12 +115,15 @@ def wait(ports, timeout):
             for p in ports:
                 trace.append([round(t, 3), p, motor(p).position, states[p]])
 
+        stalled = []
         for p, s in states.items():
-            if "stalled" in s and t > STALL_GRACE_S:
-                stall_since.setdefault(p, t)
-            else:
-                stall_since.pop(p, None)
-        stalled = [p for p, since in stall_since.items() if t - since >= STALL_HOLD_S]
+            pos = motor(p).position
+            if pos != last_pos.get(p):
+                last_pos[p] = pos
+                last_move[p] = t
+            if ("stalled" in s and "running" in s and t > STALL_GRACE_S
+                    and t - last_move[p] >= STALL_NOMOVE_S):
+                stalled.append(p)
         if stalled:
             stop_all()
             return result(False, stalled, False)

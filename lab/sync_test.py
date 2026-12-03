@@ -58,10 +58,11 @@ def main():
             for target in SYNC_MOVES:
                 speeds, w, pos = sync_move(brick, ports, target, args.dps)
                 fin = w["finished_at"]
-                moved = [p for p in ports if p in speeds]
+                moved = [p for p in ports if p in speeds and p in fin]
                 gap = max(fin[p] for p in moved) - min(fin[p] for p in moved) if len(moved) == 2 else 0.0
                 err = [pos[p] - t for p, t in zip(ports, target)]
-                gaps.append(gap)
+                if not w["stalled"] and not w["timed_out"]:
+                    gaps.append(gap)
                 errs += [abs(e) for e in err]
                 flags = " STALLED {}".format(w["stalled"]) if w["stalled"] else ""
                 flags += " TIMED OUT" if w["timed_out"] else ""
@@ -70,7 +71,7 @@ def main():
                     speeds.get(a, 0), speeds.get(b, 0),
                     fin.get(a, "-"), fin.get(b, "-"), gap, err[0], err[1], flags))
             print("  -> worst finish gap {:.3f} s, mean |error| {:.2f} deg, worst {} deg\n".format(
-                max(gaps), statistics.mean(errs), max(errs)))
+                max(gaps or [0]), statistics.mean(errs), max(errs)))
 
             # Part 2: repeatability from both sides ---------------------------
             goal = (45, -45)
