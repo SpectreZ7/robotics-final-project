@@ -10,9 +10,25 @@ NTU Robotics, Fall 2026 final project.
 brick/server.py          runs ON the EV3 (ev3dev, Python 3.5): tiny JSON motor server
 knowthyself/             laptop package (all computation happens here)
   brick_client.py        talks to brick/server.py
+  vision.py              ArUco detection, pixel -> cm homographies
+config/workspace.json    marker IDs and measured corner positions (edit after measuring)
 lab/motor_test.py        day-1 check: list motors, wiggle each, read encoders
 lab/camera_test.py       day-1 check: webcam + ArUco detection
+lab/calibrate_table.py   pixel -> cm calibration, live marker positions in cm
+tests/test_vision.py     synthetic-image check of detection + homography
 ```
+
+Marker IDs: 0-3 table corners, 10 tip, 11 elbow, 12 middle of link 2, 20+ obstacles, 30+ targets.
+
+### Calibrating the camera
+1. Tape corner markers 0-3 flat. Measure each marker's centre in cm from marker 0
+   (x towards 1, y towards 3) and enter them in `config/workspace.json`.
+2. `python lab/calibrate_table.py --camera 1`, keep everything still, press `c`.
+3. Check: place another marker at a ruler-measured spot; its label should match to ~0.5 cm.
+4. The arm markers sit higher than the table, so they need their own calibration:
+   raise the corner markers to the arm-marker height (same blocks under each)
+   and run with `--name arm`. Without this, parallax puts arm positions off by several cm.
+5. If the camera gets bumped, the window says CAMERA MOVED: press `c` again.
 
 Coming next in `knowthyself/`: body model, structure discovery, fitting + bootstrap,
 joint-angle map + A*, go/re-route/refuse decision, simulator.

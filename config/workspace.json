@@ -1,0 +1,14 @@
+{
+  "_help": "Edit corners_cm after measuring the taped corner markers: centre of each marker, in cm, from corner marker 0. x along the table edge from 0 to 1, y from 0 towards 3.",
+  "aruco_dict": "4X4_1000",
+  "marker_size_cm": null,
+  "corners_cm": {
+    "0": [0.0, 0.0],
+    "1": [60.0, 0.0],
+    "2": [60.0, 60.0],
+    "3": [0.0, 60.0]
+  },
+  "arm_markers": {"tip": 10, "elbow": 11, "link2_mid": 12},
+  "obstacle_ids_from": 20,
+  "target_ids_from": 30
+}
