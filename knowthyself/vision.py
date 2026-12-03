@@ -23,6 +23,26 @@ def corners_cm(ws):
     return {int(k): np.asarray(v, float) for k, v in ws["corners_cm"].items()}
 
 
+def open_camera(index, width=1280, height=720):
+    """Open a webcam with the fastest backend for this OS (DirectShow on Windows,
+    AVFoundation on macOS). Raises SystemExit if it cannot be opened."""
+    import sys
+    backend = {"win32": cv2.CAP_DSHOW, "darwin": cv2.CAP_AVFOUNDATION}.get(sys.platform, cv2.CAP_ANY)
+    cap = cv2.VideoCapture(index, backend)
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+    if not cap.isOpened():
+        raise SystemExit("Could not open camera {}. Try --camera 1 (on macOS, also allow "
+                         "camera access for your terminal in System Settings > Privacy).".format(index))
+    # Some cameras (macOS especially) return empty frames for a moment after opening.
+    t_end = time.time() + 3.0
+    while time.time() < t_end:
+        if cap.read()[0]:
+            break
+        time.sleep(0.05)
+    return cap
+
+
 def make_detector(dict_name):
     d = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, "DICT_" + dict_name))
     return cv2.aruco.ArucoDetector(d, cv2.aruco.DetectorParameters())

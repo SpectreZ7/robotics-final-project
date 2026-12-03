@@ -43,11 +43,7 @@ def main():
     if H is not None:
         print("Loaded existing '{}' calibration. Press c to redo it.".format(args.name))
 
-    cap = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
-    if not cap.isOpened():
-        raise SystemExit("Could not open camera {}".format(args.camera))
+    cap = vision.open_camera(args.camera, args.width, args.height)
 
     samples = None  # list of {id: px} while capturing
     while True:

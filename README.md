@@ -11,18 +11,22 @@ brick/server.py          runs ON the EV3 (ev3dev, Python 3.5): tiny JSON motor s
 knowthyself/             laptop package (all computation happens here)
   brick_client.py        talks to brick/server.py
   vision.py              ArUco detection, pixel -> cm homographies
+  selfmodel.py           2-joint planar (SCARA-like) body model: forward model, structure
+                         discovery, least-squares fit (incl. link-2 bend), bootstrap,
+                         change detection, probe selection
 config/workspace.json    marker IDs and measured corner positions (edit after measuring)
 lab/motor_test.py        day-1 check: list motors, wiggle each, read encoders
 lab/camera_test.py       day-1 check: webcam + ArUco detection
 lab/calibrate_table.py   pixel -> cm calibration, live marker positions in cm
 tests/test_vision.py     synthetic-image check of detection + homography
+tests/sim_selfmodel.py   fake-data check: layout discovery, damage refits, change detection
 ```
 
 Marker IDs: 0-3 table corners, 10 tip, 11 elbow, 12 middle of link 2, 20+ obstacles, 30+ targets.
 
 ### Calibrating the camera
 1. Tape corner markers 0-3 flat. Measure each marker's centre in cm from marker 0
-   (x towards 1, y towards 3) and enter them in `config/workspace.json`.
+   (x towards 1, y towards 2; 2 sits beside 0, 3 beside 1) and enter them in `config/workspace.json`.
 2. `python lab/calibrate_table.py --camera 1`, keep everything still, press `c`.
 3. Check: place another marker at a ruler-measured spot; its label should match to ~0.5 cm.
 4. The arm markers sit higher than the table, so they need their own calibration:
@@ -30,8 +34,7 @@ Marker IDs: 0-3 table corners, 10 tip, 11 elbow, 12 middle of link 2, 20+ obstac
    and run with `--name arm`. Without this, parallax puts arm positions off by several cm.
 5. If the camera gets bumped, the window says CAMERA MOVED: press `c` again.
 
-Coming next in `knowthyself/`: body model, structure discovery, fitting + bootstrap,
-joint-angle map + A*, go/re-route/refuse decision, simulator.
+Coming next in `knowthyself/`: joint-angle map + A*, go/re-route/refuse decision, simulator.
 
 ## Setup (laptop)
 
@@ -75,6 +78,9 @@ Results from day 1 (fill in):
 - Motors: medium motor on D tested Dec 3: +30 -> read +31, back -> 0. Large motors: not yet.
 - Brick link that worked: USB, IPv6 link-local (see step 2). ev3dev-stretch 2020-04-10.
 - Note: ev3dev flags "stalled" for a moment at motor start; server ignores stalls for 0.3 s.
-- ArUco dictionary: DICT_4X4 family (detected with DICT_4X4_1000; ids 0 and 3 tested on Dec 3).
-  Use `--dict 4X4_1000` to skip auto-detect. Marker side length (mm): 
+- ArUco dictionary: DICT_4X4 family. Use `--dict 4X4_50` (set in workspace.json): the
+  _1000 version reports ghost ids (998, 542, ...) from background clutter. Marker side length: 60 mm.
+- Camera (Dec 3): iPhone via Continuity Camera worked (restart the iPhone if it is not listed;
+  keep it locked and still). Camera indices change when it connects: run the camera test to check.
+  Corner centres 56.5 x 21 cm; calibration gave ~14.8 px/cm on all sides, test marker matched. 
 - Backlash (mm at tip for ±10° wiggle): 

@@ -6,3 +6,5 @@ recordings/
 *.mp4
 .vscode/
 .idea/
+.DS_Store
+config/homography_test_*.json

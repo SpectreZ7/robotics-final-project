@@ -2,17 +2,21 @@
 
     python lab/camera_test.py                 # camera 0, auto-detect marker dictionary
     python lab/camera_test.py --camera 1      # try another camera
-    python lab/camera_test.py --dict 4X4_1000 # skip auto-detect
+    python lab/camera_test.py --dict 4X4_50   # skip auto-detect
 
 Keys: q quit, s save a snapshot to captures/.
 Auto mode tries common dictionaries until one finds markers, then prints which one
 you printed -- write that down, the rest of the code will need it.
 """
 import argparse
+import sys
 import time
 from pathlib import Path
 
 import cv2
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from knowthyself import vision  # noqa: E402
 
 # Smaller dictionaries (e.g. 4X4_50) are prefixes of the _1000 ones, so these cover them.
 CANDIDATES = ["4X4_1000", "5X5_1000", "6X6_1000", "7X7_1000",
@@ -32,11 +36,7 @@ def main():
     ap.add_argument("--height", type=int, default=720)
     args = ap.parse_args()
 
-    cap = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW)  # DSHOW opens fast on Windows
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
-    if not cap.isOpened():
-        raise SystemExit("Could not open camera {}. Try --camera 1.".format(args.camera))
+    cap = vision.open_camera(args.camera, args.width, args.height)
 
     names = CANDIDATES if args.dict == "auto" else [args.dict]
     detectors = {n: make_detector(n) for n in names}
