@@ -1,0 +1,90 @@
+"""Day-1 test: open the webcam, detect ArUco markers, show their IDs.
+
+    python lab/camera_test.py                 # camera 0, auto-detect marker dictionary
+    python lab/camera_test.py --camera 1      # try another camera
+    python lab/camera_test.py --dict 4X4_1000 # skip auto-detect
+
+Keys: q quit, s save a snapshot to captures/.
+Auto mode tries common dictionaries until one finds markers, then prints which one
+you printed -- write that down, the rest of the code will need it.
+"""
+import argparse
+import time
+from pathlib import Path
+
+import cv2
+
+# Smaller dictionaries (e.g. 4X4_50) are prefixes of the _1000 ones, so these cover them.
+CANDIDATES = ["4X4_1000", "5X5_1000", "6X6_1000", "7X7_1000",
+              "ARUCO_ORIGINAL", "APRILTAG_36h11"]
+
+
+def make_detector(name):
+    d = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, "DICT_" + name))
+    return cv2.aruco.ArucoDetector(d, cv2.aruco.DetectorParameters())
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--camera", type=int, default=0)
+    ap.add_argument("--dict", default="auto")
+    ap.add_argument("--width", type=int, default=1280)
+    ap.add_argument("--height", type=int, default=720)
+    args = ap.parse_args()
+
+    cap = cv2.VideoCapture(args.camera, cv2.CAP_DSHOW)  # DSHOW opens fast on Windows
+    cap.set(cv2.CAP_PROP_FRAME_WIDTH, args.width)
+    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, args.height)
+    if not cap.isOpened():
+        raise SystemExit("Could not open camera {}. Try --camera 1.".format(args.camera))
+
+    names = CANDIDATES if args.dict == "auto" else [args.dict]
+    detectors = {n: make_detector(n) for n in names}
+    chosen = None if args.dict == "auto" else args.dict
+
+    Path("captures").mkdir(exist_ok=True)
+    t_prev, fps = time.time(), 0.0
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            print("Frame grab failed")
+            break
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+
+        if chosen is None:
+            for n, det in detectors.items():
+                corners, ids, _ = det.detectMarkers(gray)
+                if ids is not None:
+                    chosen = n
+                    print("Markers are DICT_{} (found ids {})".format(n, sorted(ids.flatten().tolist())))
+                    break
+            else:
+                corners, ids = [], None
+        else:
+            corners, ids, _ = detectors[chosen].detectMarkers(gray)
+
+        if ids is not None:
+            cv2.aruco.drawDetectedMarkers(frame, corners, ids)
+
+        now = time.time()
+        fps = 0.9 * fps + 0.1 / max(now - t_prev, 1e-6)
+        t_prev = now
+        n = 0 if ids is None else len(ids)
+        label = "dict: {}  markers: {}  fps: {:.0f}".format(chosen or "searching...", n, fps)
+        cv2.putText(frame, label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
+        cv2.imshow("ArUco test (q quit, s snapshot)", frame)
+
+        key = cv2.waitKey(1) & 0xFF
+        if key == ord("q"):
+            break
+        if key == ord("s"):
+            path = "captures/snap_{}.png".format(time.strftime("%H%M%S"))
+            cv2.imwrite(path, frame)
+            print("saved", path)
+
+    cap.release()
+    cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()

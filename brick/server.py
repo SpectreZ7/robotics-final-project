@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Motor server that runs ON the EV3 brick (ev3dev, Python 3.5 -- no f-strings).
+
+Copy to the brick and run:
+    scp brick/server.py robot@<brick-ip>:~
+    ssh robot@<brick-ip>          (password: maker)
+    python3 server.py             (listens on TCP 5000)
+
+Protocol: one JSON object per line in, one JSON object per line out.
+    {"op": "scan"}                                  -> {"A": "lego-ev3-l-motor", ...}
+    {"op": "state", "ports": ["A"]}                 -> {"A": {"position": 12, ...}}
+    {"op": "reset", "ports": ["A"]}                 -> sets encoder to 0
+    {"op": "move", "port": "A", "deg": 30, "dps": 90}       relative, non-blocking
+    {"op": "move_to", "port": "A", "pos": 0, "dps": 90}     absolute, non-blocking
+    {"op": "wait", "ports": ["A"], "timeout": 10}   -> blocks until stopped; stops ALL motors on a stall
+    {"op": "stop"}    brake all motors
+    {"op": "coast"}   cut power to all motors
+Reply: {"ok": true, "result": ...} or {"ok": false, "error": "..."}
+
+The laptop does all the thinking; this file should stay small.
+"""
+import json
+import socketserver
+import sys
+import time
+
+from ev3dev2 import DeviceNotFound
+from ev3dev2.motor import Motor, SpeedDPS, OUTPUT_A, OUTPUT_B, OUTPUT_C, OUTPUT_D
+
+PORTS = {"A": OUTPUT_A, "B": OUTPUT_B, "C": OUTPUT_C, "D": OUTPUT_D}
+motors = {}
+
+
+def scan():
+    motors.clear()
+    for name in sorted(PORTS):
+        try:
+            motors[name] = Motor(PORTS[name])
+        except DeviceNotFound:
+            pass
+    return {name: m.driver_name for name, m in motors.items()}
+
+
+def motor(port):
+    if port not in motors:
+        raise ValueError("no motor on port {} (found: {})".format(port, sorted(motors)))
+    return motors[port]
+
+
+def ports_arg(cmd):
+    return cmd.get("ports") or sorted(motors)
+
+
+def stop_all(action="brake"):
+    for m in motors.values():
+        m.stop(stop_action=action)
+
+
+def wait(ports, timeout):
+    """Poll until every port has stopped. A stall on any port stops everything."""
+    t0 = time.time()
+    while True:
+        states = {p: motor(p).state for p in ports}
+        stalled = [p for p, s in states.items() if "stalled" in s]
+        if stalled:
+            stop_all()
+            return {"done": False, "stalled": stalled, "timed_out": False}
+        if not any("running" in s for s in states.values()):
+            return {"done": True, "stalled": [], "timed_out": False}
+        if time.time() - t0 > timeout:
+            stop_all()
+            return {"done": False, "stalled": [], "timed_out": True}
+        time.sleep(0.01)
+
+
+def handle(cmd):
+    op = cmd["op"]
+    if op == "scan":
+        return scan()
+    if op == "state":
+        return {p: {"position": motor(p).position,
+                    "speed": motor(p).speed,
+                    "state": motor(p).state} for p in ports_arg(cmd)}
+    if op == "reset":
+        for p in ports_arg(cmd):
+            motor(p).position = 0
+        return None
+    if op == "move":
+        motor(cmd["port"]).on_for_degrees(SpeedDPS(cmd.get("dps", 90)), cmd["deg"],
+                                          brake=True, block=False)
+        return None
+    if op == "move_to":
+        motor(cmd["port"]).on_to_position(SpeedDPS(cmd.get("dps", 90)), cmd["pos"],
+                                          brake=True, block=False)
+        return None
+    if op == "wait":
+        return wait(ports_arg(cmd), cmd.get("timeout", 10.0))
+    if op == "stop":
+        stop_all("brake")
+        return None
+    if op == "coast":
+        stop_all("coast")
+        return None
+    raise ValueError("unknown op: {}".format(op))
+
+
+class Handler(socketserver.StreamRequestHandler):
+    def handle(self):
+        print("client connected:", self.client_address)
+        try:
+            for raw in self.rfile:
+                line = raw.decode().strip()
+                if not line:
+                    continue
+                try:
+                    reply = {"ok": True, "result": handle(json.loads(line))}
+                except Exception as e:  # report to the laptop, keep serving
+                    reply = {"ok": False, "error": "{}: {}".format(type(e).__name__, e)}
+                self.wfile.write((json.dumps(reply) + "\n").encode())
+        finally:
+            stop_all("coast")  # never leave motors powered without a client
+            print("client disconnected, motors coasted")
+
+
+class Server(socketserver.TCPServer):
+    allow_reuse_address = True
+
+
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 5000
+    print("motors found:", scan())
+    print("listening on port", port)
+    Server(("0.0.0.0", port), Handler).serve_forever()

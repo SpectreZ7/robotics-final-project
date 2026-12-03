@@ -1,0 +1,68 @@
+"""Laptop-side client for brick/server.py running on the EV3."""
+import json
+import socket
+
+
+class BrickError(RuntimeError):
+    pass
+
+
+class Brick:
+    def __init__(self, host, port=5000, timeout=15.0):
+        self.sock = socket.create_connection((host, port), timeout=timeout)
+        self.f = self.sock.makefile("rw", encoding="utf-8", newline="\n")
+
+    def call(self, op, **kwargs):
+        self.f.write(json.dumps({"op": op, **kwargs}) + "\n")
+        self.f.flush()
+        line = self.f.readline()
+        if not line:
+            raise BrickError("brick closed the connection")
+        reply = json.loads(line)
+        if not reply["ok"]:
+            raise BrickError(reply["error"])
+        return reply["result"]
+
+    # Convenience wrappers ------------------------------------------------
+    def scan(self):
+        """Return {port: driver_name} for every motor plugged in."""
+        return self.call("scan")
+
+    def state(self, ports=None):
+        return self.call("state", ports=ports)
+
+    def positions(self, ports=None):
+        return {p: s["position"] for p, s in self.state(ports).items()}
+
+    def reset(self, ports=None):
+        return self.call("reset", ports=ports)
+
+    def move(self, port, deg, dps=90):
+        """Relative move in degrees. Non-blocking: follow with wait()."""
+        return self.call("move", port=port, deg=deg, dps=dps)
+
+    def move_to(self, port, pos, dps=90):
+        """Absolute move to encoder position. Non-blocking: follow with wait()."""
+        return self.call("move_to", port=port, pos=pos, dps=dps)
+
+    def wait(self, ports=None, timeout=10.0):
+        """Block until motors stop. Returns {"done", "stalled", "timed_out"}."""
+        return self.call("wait", ports=ports, timeout=timeout)
+
+    def stop(self):
+        return self.call("stop")
+
+    def coast(self):
+        return self.call("coast")
+
+    def close(self):
+        try:
+            self.coast()
+        finally:
+            self.sock.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
