@@ -57,20 +57,45 @@ def stop_all(action="brake"):
         m.stop(stop_action=action)
 
 
+STALL_GRACE_S = 0.3   # ignore "stalled" right after a start: speed is still ~0 then
+STALL_HOLD_S = 0.1    # a real stall has to last this long
+
+
 def wait(ports, timeout):
-    """Poll until every port has stopped. A stall on any port stops everything."""
+    """Poll until every port has stopped. A sustained stall on any port stops everything.
+
+    Returns a short trace of (t, port, position, state) so failures can be diagnosed.
+    """
     t0 = time.time()
+    stall_since = {}
+    trace = []
+    last_trace = -1.0
+
+    def result(done, stalled, timed_out):
+        return {"done": done, "stalled": stalled, "timed_out": timed_out, "trace": trace}
+
     while True:
+        t = time.time() - t0
         states = {p: motor(p).state for p in ports}
-        stalled = [p for p, s in states.items() if "stalled" in s]
+        if t - last_trace >= 0.05 and len(trace) < 60:
+            last_trace = t
+            for p in ports:
+                trace.append([round(t, 3), p, motor(p).position, states[p]])
+
+        for p, s in states.items():
+            if "stalled" in s and t > STALL_GRACE_S:
+                stall_since.setdefault(p, t)
+            else:
+                stall_since.pop(p, None)
+        stalled = [p for p, since in stall_since.items() if t - since >= STALL_HOLD_S]
         if stalled:
             stop_all()
-            return {"done": False, "stalled": stalled, "timed_out": False}
-        if not any("running" in s for s in states.values()):
-            return {"done": True, "stalled": [], "timed_out": False}
-        if time.time() - t0 > timeout:
+            return result(False, stalled, False)
+        if t > 0.05 and not any("running" in s for s in states.values()):
+            return result(True, [], False)
+        if t > timeout:
             stop_all()
-            return {"done": False, "stalled": [], "timed_out": True}
+            return result(False, [], True)
         time.sleep(0.01)
 
 

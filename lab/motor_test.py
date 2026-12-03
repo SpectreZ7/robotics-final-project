@@ -19,6 +19,7 @@ def main():
     ap.add_argument("--port", type=int, default=5000)
     ap.add_argument("--deg", type=float, default=30)
     ap.add_argument("--dps", type=float, default=60, help="speed, degrees per second")
+    ap.add_argument("--trace", action="store_true", help="always print the motor trace")
     args = ap.parse_args()
 
     with Brick(args.host, args.port) as brick:
@@ -46,6 +47,10 @@ def main():
                     flags.append("TIMED OUT")
                 print("{}: commanded +{:.0f} -> read {:+d}, back to 0 -> read {:+d} {}".format(
                     port, args.deg, p1, p2, " ".join(flags)))
+                if flags or args.trace:
+                    print("  trace of the first move (t s, port, position, state):")
+                    for row in r1.get("trace", [])[:20]:
+                        print("   ", row)
         except KeyboardInterrupt:
             brick.stop()
             print("\nStopped.")
