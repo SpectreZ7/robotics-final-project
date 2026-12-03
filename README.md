@@ -79,9 +79,21 @@ pip install -r requirements.txt
    kit and webcam can leave the lab.
 
 Results from day 1 (fill in):
-- Motors: medium motor on D tested Dec 3: +30 -> read +31, back -> 0. Large motors: not yet.
+- Motors: 2 large + 1 medium, all work. Each stops within 1-2 deg of target (motor_test, Dec 3).
 - Brick link that worked: USB, IPv6 link-local (see step 2). ev3dev-stretch 2020-04-10.
-- Note: ev3dev flags "stalled" for a moment at motor start; server ignores stalls for 0.3 s.
+- Stall detection: ev3dev's "stalled" flag is unreliable (set for a moment at every start,
+  and constantly below ~10 deg/s). The server counts a stall only when the flag is set AND
+  the encoder has not moved for 0.3 s. Confirmed on the arm: it caught the elbow hitting a cable.
+- Timed two-motor moves (sync_test, motors loose):
+  - 90 deg/s: stops ~2 deg past the target in the direction of travel, very repeatably
+    (spread 0-1 deg). Finish gap 0.02 s for similar moves, up to 0.23 s when one motor is slow.
+  - 45 deg/s: overshoot drops to ~1 deg; the slow motor lags 0.24-0.45 s (~3-4 deg) on
+    lopsided moves. Use slow speeds; keep waypoints a few degrees apart.
+- Arm prototype (Dec 3, arm_test, joints on ports B and D; data in `data/`):
+  - Jog +-10 deg at 45 deg/s: B exact; D +-11, returns to +1 (the ~1 deg overshoot above).
+  - Range at 20 deg/s: B free over +-120 deg (the test limit; real range is larger).
+    D stopped at -58 / +61 -- it hit a cable, not the arm structure. Re-route the cables and
+    re-run with `--max 170`: the elbow needs range on both sides for elbow-up/down poses.
 - ArUco dictionary: DICT_4X4 family. Use `--dict 4X4_50` (set in workspace.json): the
   _1000 version reports ghost ids (998, 542, ...) from background clutter. Marker side length: 60 mm.
 - Camera (Dec 3): iPhone via Continuity Camera worked (restart the iPhone if it is not listed;
