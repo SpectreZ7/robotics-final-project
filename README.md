@@ -44,16 +44,24 @@ pip install -r requirements.txt
 ## Day-1 lab checklist
 
 1. **Boot the brick** from the ev3dev microSD card (first boot takes a few minutes).
-2. **USB networking.** Plug the brick into the laptop by USB. On the brick:
-   *Wireless and Networks → All Network Connections → Wired → Connect*.
-   The brick's IP appears at the top of its screen. Test: `ping <brick-ip>`.
-   (If the IP never appears, try Bluetooth tethering or ask the TAs.)
+2. **USB link.** Use the kit's cable in the brick's **mini-USB "PC" port** (top edge).
+   The brick may say "no connections" -- ignore that. It is reachable over an IPv6
+   link-local address. Find it on the laptop (PowerShell):
+   ```
+   Resolve-DnsName ev3dev.local                      # -> fe80::....
+   (Get-NetAdapter | ? InterfaceDescription -like "*NDIS*").ifIndex   # -> e.g. 37
+   ping fe80::<...>%37
+   ```
+   The brick address is `fe80::<...>%<ifIndex>`. On Iain's laptop (Dec 3):
+   `fe80::2016:53ff:fe4a:801d%37`. The `%37` changes per laptop / USB port.
 3. **Copy and start the motor server:**
    ```
-   scp brick/server.py robot@<brick-ip>:~
-   ssh robot@<brick-ip>        # password: maker
+   scp brick/server.py "robot@[<brick-addr>]:~"     # brackets needed for IPv6
+   ssh robot@<brick-addr>      # password: maker
    python3 server.py
    ```
+   **Shut down from the brick menu (Power Off) -- never pull the battery or card**;
+   that corrupted our first card.
    It prints the motors it found and waits for the laptop.
 4. **Motor test** (second terminal, venv active):
    `python lab/motor_test.py <brick-ip>`
@@ -64,8 +72,9 @@ pip install -r requirements.txt
    kit and webcam can leave the lab.
 
 Results from day 1 (fill in):
-- Motors: 
-- Brick IP / link that worked: 
+- Motors: medium motor on D tested Dec 3: +30 -> read +31, back -> 0. Large motors: not yet.
+- Brick link that worked: USB, IPv6 link-local (see step 2). ev3dev-stretch 2020-04-10.
+- Note: ev3dev flags "stalled" for a moment at motor start; server ignores stalls for 0.3 s.
 - ArUco dictionary: DICT_4X4 family (detected with DICT_4X4_1000; ids 0 and 3 tested on Dec 3).
   Use `--dict 4X4_1000` to skip auto-detect. Marker side length (mm): 
 - Backlash (mm at tip for ±10° wiggle): 
