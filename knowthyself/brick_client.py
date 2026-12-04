@@ -57,7 +57,13 @@ class Brick:
 
         Returns {"done", "stalled", "timed_out", "finished_at": {port: s}, "trace"}.
         """
-        return self.call("wait", ports=ports, timeout=timeout)
+        # The brick may legitimately take `timeout` seconds to answer: wait longer than that.
+        old = self.sock.gettimeout()
+        self.sock.settimeout(timeout + 10)
+        try:
+            return self.call("wait", ports=ports, timeout=timeout)
+        finally:
+            self.sock.settimeout(old)
 
     def stop(self):
         return self.call("stop")
@@ -68,6 +74,8 @@ class Brick:
     def close(self):
         try:
             self.coast()
+        except OSError:
+            pass  # connection already broken; the brick coasts the motors when it notices
         finally:
             self.sock.close()
 
