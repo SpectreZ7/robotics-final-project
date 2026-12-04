@@ -24,23 +24,33 @@ def corners_cm(ws):
 
 
 def open_camera(index, width=1280, height=720):
-    """Open a webcam with the fastest backend for this OS (DirectShow on Windows,
-    AVFoundation on macOS). Raises SystemExit if it cannot be opened."""
+    """Open a webcam, trying this OS's backends in turn until one delivers frames.
+    Raises SystemExit if none does.
+
+    Windows: Media Foundation first. With OpenCV 5.1, DirectShow opened camera 1 (a
+    Logitech C920) only every other try ("can't be used to capture by index"), and
+    the laptop's own camera opened under MSMF but gave no frames -- so a camera only
+    counts once a frame actually arrives."""
     import sys
-    backend = {"win32": cv2.CAP_DSHOW, "darwin": cv2.CAP_AVFOUNDATION}.get(sys.platform, cv2.CAP_ANY)
-    cap = cv2.VideoCapture(index, backend)
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-    if not cap.isOpened():
-        raise SystemExit("Could not open camera {}. Try --camera 1 (on macOS, also allow "
-                         "camera access for your terminal in System Settings > Privacy).".format(index))
-    # Some cameras (macOS especially) return empty frames for a moment after opening.
-    t_end = time.time() + 3.0
-    while time.time() < t_end:
-        if cap.read()[0]:
-            break
-        time.sleep(0.05)
-    return cap
+    backends = {"win32": [cv2.CAP_MSMF, cv2.CAP_DSHOW, cv2.CAP_ANY],
+                "darwin": [cv2.CAP_AVFOUNDATION, cv2.CAP_ANY]}.get(sys.platform, [cv2.CAP_ANY])
+    for backend in backends:
+        cap = cv2.VideoCapture(index, backend)
+        if not cap.isOpened():
+            cap.release()
+            continue
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+        # Some cameras (macOS especially) return empty frames for a moment after opening.
+        t_end = time.time() + 3.0
+        while time.time() < t_end:
+            if cap.read()[0]:
+                return cap
+            time.sleep(0.05)
+        cap.release()
+    raise SystemExit("Could not get pictures from camera {}. Try --camera 0, 1, 2; close other apps "
+                     "using the camera (Teams, Zoom, Camera app); on macOS allow camera access for "
+                     "your terminal in System Settings > Privacy.".format(index))
 
 
 def make_detector(dict_name):
