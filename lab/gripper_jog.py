@@ -7,8 +7,8 @@ Type a command, then Enter:
     (just Enter)  close one step            o   open one step
     c             MARK CLOSED here (motor count := 0)
     m             MARK OPEN here (the widest opening you will need)
-    gc            go to the marked closed position
-    go            go to the marked open position
+    close  (or gc)  go to the marked closed position
+    open   (or go)  go to the marked open position
     q             quit (motor unpowered; the worm gear holds the jaws)
 
 Calibration: jog until the jaws just meet -> c. Jog open to the widest you need
@@ -64,7 +64,7 @@ def main():
             print("Saved calibration: closed = 0, open = {:+d} (saved {})".format(cfg["open"], cfg["saved"])
                   if "open" in cfg else "Closed marked, open not marked yet.")
         print("Enter = close step, o = open step, c = mark closed, m = mark open, "
-              "gc / go = go to closed / open, q = quit")
+              "close / open = go to the marked position, q = quit")
 
         while True:
             key = input("> ").strip().lower()
@@ -91,6 +91,7 @@ def main():
                 gripper.save(cfg)
                 print("   OPEN marked at {:+d} ({:.1f} motor turns from closed). Saved.".format(pos, abs(pos) / 360))
                 continue
+            key = {"close": "gc", "open": "go"}.get(key, key)
             if key in ("gc", "go"):
                 try:
                     g = gripper.Gripper(brick, duty=args.duty)
