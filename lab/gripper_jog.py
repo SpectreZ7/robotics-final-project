@@ -1,14 +1,22 @@
-"""Move the gripper by hand from the keyboard, a step at a time.
+"""Move the gripper from the keyboard, and calibrate its closed/open positions.
 
     python lab/gripper_jog.py <brick-addr>
     python lab/gripper_jog.py <brick-addr> --step 720 --duty 50
 
-Keys (then Enter):
-    (just Enter)  close one step
-    o             open one step
-    q             quit (motor left unpowered; the worm gear holds the jaws in place)
+Type a command, then Enter:
+    (just Enter)  close one step            o   open one step
+    c             MARK CLOSED here (motor count := 0)
+    m             MARK OPEN here (the widest opening you will need)
+    gc            go to the marked closed position
+    go            go to the marked open position
+    q             quit (motor unpowered; the worm gear holds the jaws)
 
-'-' is the closing direction (from the Dec 4 test); use --close + if it is the other way.
+Calibration: jog until the jaws just meet -> c. Jog open to the widest you need
+(NOT back against the motor) -> m. Saved to config/gripper.json.
+After a brick reboot or unplugging the motor (both reset the motor count): jog to
+closed and press c again (the open mark stays valid).
+
+'-' is the closing direction (Dec 4 test); use --close + if it is the other way.
 Each step pushes at limited power (--duty) and stops early if the jaws hit something.
 """
 import argparse
@@ -16,6 +24,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from knowthyself import gripper  # noqa: E402
 from knowthyself.brick_client import Brick, BrickError  # noqa: E402
 
 
@@ -49,12 +58,52 @@ def main():
         m = args.motor or next((p for p, d in found.items() if d == "lego-ev3-m-motor"), None)
         if m is None or m not in found:
             raise SystemExit("no gripper motor found (motors: {})".format(found))
-        brick.reset([m])
-        print("Gripper on port {}. Enter = close a step, o = open a step, q = quit.".format(m))
+        cfg = gripper.load()
+        print("Gripper on port {}. Motor at {:+d}.".format(m, brick.positions([m])[m]))
+        if cfg:
+            print("Saved calibration: closed = 0, open = {:+d} (saved {})".format(cfg["open"], cfg["saved"])
+                  if "open" in cfg else "Closed marked, open not marked yet.")
+        print("Enter = close step, o = open step, c = mark closed, m = mark open, "
+              "gc / go = go to closed / open, q = quit")
+
         while True:
             key = input("> ").strip().lower()
             if key == "q":
                 break
+            if key == "c":
+                brick.reset([m])
+                cfg = {"port": m, **{k: v for k, v in cfg.items() if k == "open"}}
+                gripper.save(cfg)
+                print("   CLOSED marked: motor count is now 0.")
+                continue
+            if key == "m":
+                pos = brick.positions([m])[m]
+                if "port" not in cfg:
+                    print("   mark closed (c) first")
+                    continue
+                if pos * close > 0:
+                    print("   that is on the CLOSED side of the closed mark -- not saved")
+                    continue
+                if abs(pos) < 2 * gripper.GRIP_MARGIN_DEG:
+                    print("   that is (almost) where closed is -- open the jaws first, then mark")
+                    continue
+                cfg["open"] = pos
+                gripper.save(cfg)
+                print("   OPEN marked at {:+d} ({:.1f} motor turns from closed). Saved.".format(pos, abs(pos) / 360))
+                continue
+            if key in ("gc", "go"):
+                try:
+                    g = gripper.Gripper(brick, duty=args.duty)
+                except RuntimeError as e:
+                    print("  ", e)
+                    continue
+                r = g.close() if key == "gc" else g.open()
+                print("   at {:+d}{}".format(r["position"], "  (stopped short: something in the jaws)"
+                                            if r.get("gripped") else ""))
+                continue
+            if key not in ("", "o"):
+                print("   unknown command")
+                continue
             direction = -close if key == "o" else close
             pos, stalled = step(brick, m, direction, args.step, args.duty)
             print("   {} -> motor at {:+d}{}".format(
