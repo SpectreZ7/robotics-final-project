@@ -1,0 +1,42 @@
+{
+  "time": "2026-12-04 11:38:17",
+  "motor": "A",
+  "dps": 30.0,
+  "ends": {
+    "neg": -332,
+    "neg_stalled": false,
+    "pos": 226,
+    "pos_stalled": false,
+    "travel": 558
+  },
+  "cycles": {
+    "lo": [
+      -322,
+      -323,
+      -322,
+      -323,
+      -322
+    ],
+    "hi": [
+      216,
+      217,
+      217,
+      217,
+      217
+    ],
+    "times": [
+      56.09,
+      52.79,
+      49.870000000000005,
+      51.650000000000006,
+      50.47
+    ],
+    "stalls": 0
+  },
+  "grip": {
+    "closed_end": "-",
+    "stopped_at": -233,
+    "short_of_closed": 99,
+    "stalled": false
+  }
+}

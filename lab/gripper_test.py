@@ -1,7 +1,10 @@
 """Check the gripper on the medium motor opens and closes properly.
 
     python lab/gripper_test.py <brick-addr>
-    python lab/gripper_test.py <brick-addr> --motor A --dps 40 --max 720 --cycles 5
+    python lab/gripper_test.py <brick-addr> --motor A --dps 900 --search-dps 400 --cycles 5
+
+All angles are MOTOR degrees. Our gripper is worm-driven (one gear tooth per motor
+turn), so a full jaw stroke is thousands of motor degrees and it must run fast.
 
 Start with the gripper half open. Three steps:
   1. ends:  turn slowly one way until the jaws stop, then the other way. Reports the
@@ -66,14 +69,20 @@ def main():
     ap.add_argument("host")
     ap.add_argument("--port", type=int, default=5000)
     ap.add_argument("--motor", help="gripper port, default: the medium motor")
-    ap.add_argument("--dps", type=float, default=60, help="speed in deg/s")
-    ap.add_argument("--max", type=float, default=720,
-                    help="furthest to search for each end (a geared gripper can need several turns)")
-    ap.add_argument("--margin", type=float, default=10, help="stop this far short of each end when cycling")
+    # Defaults suit a worm-gear gripper: the motor turns many times per jaw stroke,
+    # so it runs fast, and searches far. Motor degrees, not jaw degrees.
+    ap.add_argument("--dps", type=float, default=900, help="cycling speed in motor deg/s (max ~1400)")
+    ap.add_argument("--search-dps", type=float, default=400,
+                    help="speed when looking for the ends and gripping (gentler on the stops)")
+    ap.add_argument("--max", type=float, default=6000,
+                    help="furthest to search for each end, motor degrees (a worm gear needs many turns)")
+    ap.add_argument("--margin", type=float, default=90,
+                    help="stop this many motor degrees short of each end when cycling")
     ap.add_argument("--cycles", type=int, default=5)
     ap.add_argument("--no-grip", action="store_true")
-    ap.add_argument("--stall-s", type=float, default=0.6,
-                    help="call it a stall after the motor has not turned for this long")
+    ap.add_argument("--stall-s", type=float, default=0.3,
+                    help="call it a stall after the motor has not turned for this long. Keep it short: "
+                         "a worm gear multiplies the force on the end stops")
     args = ap.parse_args()
     global STALL_S
     STALL_S = args.stall_s
@@ -85,25 +94,31 @@ def main():
             raise SystemExit("no gripper motor found (motors: {})".format(found))
         print("Gripper motor on port {}  ({})".format(m, found[m]))
         brick.reset([m])
-        record = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "motor": m, "dps": args.dps}
+        record = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "motor": m, "dps": args.dps,
+                  "search_dps": args.search_dps}
 
         try:
             # 1. Ends -----------------------------------------------------------
-            print("\n1) Finding the ends at {:.0f} deg/s (watch which way the jaws move first)".format(args.dps))
-            neg, neg_stall, t1 = run_until_stop(brick, m, -args.max, args.dps)
+            sdps = args.search_dps
+            print("\n1) Finding the ends at {:.0f} deg/s (watch which way the jaws move first)".format(sdps))
+            neg, neg_stall, t1 = run_until_stop(brick, m, -args.max, sdps)
             print("   '-' end: {:+d} deg  {}  ({} s)".format(
                 neg, "stopped by the mechanism" if neg_stall else "NO STOP within --max", t1))
-            pos, pos_stall, t2 = run_until_stop(brick, m, 2 * args.max, args.dps)
+            pos, pos_stall, t2 = run_until_stop(brick, m, 2 * args.max, sdps)
             print("   '+' end: {:+d} deg  {}  ({} s)".format(
                 pos, "stopped by the mechanism" if pos_stall else "NO STOP within --max", t2))
             travel = pos - neg
-            print("   travel between ends: {} deg of motor rotation".format(travel))
+            print("   travel between ends: {} motor degrees = {:.1f} motor turns".format(travel, travel / 360))
             record["ends"] = {"neg": neg, "neg_stalled": neg_stall, "pos": pos, "pos_stalled": pos_stall,
                               "travel": travel}
-            if not (neg_stall and pos_stall):
-                print("   -> an end was not found: the jaws may be slipping, or need more than --max.")
             if travel < 2 * args.margin + 10:
                 raise SystemExit("   -> almost no travel: the motor is not moving the jaws (gear slipping?)")
+            if not (neg_stall and pos_stall):
+                go_to(brick, m, (neg + pos) / 2, sdps)
+                raise SystemExit("   -> an end was not found, so the rest of the test would be wrong.\n"
+                                 "      If the jaws were still moving when it stopped: raise --max.\n"
+                                 "      If the jaws had stopped but the motor kept turning: something slips\n"
+                                 "      (worm sliding along its axle, or gears pushed apart).")
 
             # 2. Cycles ---------------------------------------------------------
             lo, hi = neg + args.margin, pos - args.margin
@@ -123,7 +138,7 @@ def main():
                 print("   -> spread {} deg, {} stalls, {:.1f} s per open+close".format(
                     spread, stalls, statistics.mean(times)))
             if stalls:
-                print("   -> it stalled part-way: something binds. Run slower (--dps 30) to see where.")
+                print("   -> it stalled part-way: something binds. Run slower (--dps 300) to see where.")
             record["cycles"] = {"lo": reached_lo, "hi": reached_hi, "times": times, "stalls": stalls}
 
             # 3. Grip -------------------------------------------------------------
@@ -133,21 +148,28 @@ def main():
                 brick.coast()
                 close_dir = input("\n3) Which end is CLOSED, '-' or '+'? ").strip()
                 if close_dir in ("-", "+"):
+                    to_close = -1 if close_dir == "-" else 1
                     open_end, close_end = (pos, neg) if close_dir == "-" else (neg, pos)
-                    go_to(brick, m, open_end - (args.margin if open_end > 0 else -args.margin), args.dps)
+                    go_to(brick, m, open_end + to_close * args.margin, args.dps)  # nearly fully open
                     brick.coast()
                     input("   Put an object between the jaws, then press Enter...")
-                    sign = -1 if close_dir == "-" else 1
-                    target = close_end - sign * 2  # aim almost fully closed
-                    got, stalled, t = run_until_stop(brick, m, target - brick.positions([m])[m], args.dps)
+                    # Close towards (and slightly past) the closed end; it should stall on the object.
+                    target = close_end + to_close * args.margin
+                    got, stalled, t = run_until_stop(
+                        brick, m, target - brick.positions([m])[m], sdps)
                     short = abs(close_end - got)
+                    stroke = abs(close_end - open_end)
                     if stalled and short > args.margin:
-                        print("   gripped: stopped {} deg before fully closed -> holding the object".format(short))
+                        print("   gripped: stopped {} motor deg ({:.0f}% of the stroke) before fully closed"
+                              " -> holding the object ({} s)".format(short, 100 * short / stroke, t))
+                    elif stalled:
+                        print("   closed all the way to the closed end: it did NOT stop on the object "
+                              "(object too small, or it slid out)")
                     else:
-                        print("   closed fully ({} deg short): it did NOT stop on the object "
-                              "(object too small, or the jaws slip past it)".format(short))
+                        print("   ran past the closed end without stopping: the closed end has moved "
+                              "or something slips")
                     record["grip"] = {"closed_end": close_dir, "stopped_at": got, "short_of_closed": short,
-                                      "stalled": stalled}
+                                      "stalled": stalled, "seconds": t}
                     input("   Press Enter to open again...")
                 else:
                     print("   skipped (answer '-' or '+')")
