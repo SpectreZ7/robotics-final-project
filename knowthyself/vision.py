@@ -32,6 +32,7 @@ def open_camera(index, width=1280, height=720):
     the laptop's own camera opened under MSMF but gave no frames -- so a camera only
     counts once a frame actually arrives."""
     import sys
+    # (MSMF hardware transforms are switched off in knowthyself/__init__.py: slow opens)
     backends = {"win32": [cv2.CAP_MSMF, cv2.CAP_DSHOW, cv2.CAP_ANY],
                 "darwin": [cv2.CAP_AVFOUNDATION, cv2.CAP_ANY]}.get(sys.platform, [cv2.CAP_ANY])
     for backend in backends:

@@ -14,10 +14,11 @@ import sys
 import time
 from pathlib import Path
 
-import cv2
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from knowthyself import vision  # noqa: E402
+from knowthyself import vision  # noqa: E402  (before cv2: sets a camera option)
+
+import cv2  # noqa: E402
+
 
 # Smaller dictionaries (e.g. 4X4_50) are prefixes of the _1000 ones, so these cover them.
 CANDIDATES = ["4X4_1000", "5X5_1000", "6X6_1000", "7X7_1000",

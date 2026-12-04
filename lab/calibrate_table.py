@@ -19,11 +19,12 @@ import argparse
 import sys
 from pathlib import Path
 
-import cv2
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from knowthyself import vision  # noqa: E402  (before cv2: sets a camera option)
+
+import cv2  # noqa: E402
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from knowthyself import vision  # noqa: E402
 
 
 def main():
