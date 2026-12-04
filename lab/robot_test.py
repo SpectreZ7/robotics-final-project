@@ -275,7 +275,8 @@ def main():
                 g.append(c["position"])
                 g.append(grip.open()["position"])
                 print("   open {:+d} -> closed {:+d}{} -> open {:+d}".format(
-                    g[0], g[1], "  (stopped short: something in the jaws?)" if c["gripped"] else "", g[2]))
+                    g[0], g[1], "  (DID NOT MOVE: --grip-duty too low)" if c["did_not_move"]
+                    else "  (stopped short: something in the jaws?)" if c["gripped"] else "", g[2]))
                 record["stages"]["gripper"] = g
 
             # 6. Both joints together ----------------------------------------------------
@@ -307,7 +308,8 @@ def main():
                 if grip:
                     c = grip.close()
                     steps.append("gripper closed at {:+d}{}".format(
-                        c["position"], " (holding something)" if c["gripped"] else " (fully closed: empty?)"))
+                        c["position"], " (DID NOT MOVE: --grip-duty too low)" if c["did_not_move"]
+                        else " (holding something)" if c["gripped"] else " (fully closed: empty?)"))
                 got, _ = move_joints(brick, joints, poses["PLACE"], args.dps)
                 steps.append("at place {}".format(pose_str(joints, got)))
                 if grip:

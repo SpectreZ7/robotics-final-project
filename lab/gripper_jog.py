@@ -99,6 +99,10 @@ def main():
                     print("  ", e)
                     continue
                 r = g.close() if key == "gc" else g.open()
+                if r.get("did_not_move"):
+                    print("   did not move: {}% power is too little to turn the worm gear "
+                          "(quit and rerun with a higher --duty)".format(args.duty))
+                    continue
                 print("   at {:+d}{}".format(r["position"], "  (stopped short: something in the jaws)"
                                             if r.get("gripped") else ""))
                 continue
@@ -106,7 +110,12 @@ def main():
                 print("   unknown command")
                 continue
             direction = -close if key == "o" else close
+            start = brick.positions([m])[m]
             pos, stalled = step(brick, m, direction, args.step, args.duty)
+            if abs(pos - start) < 10:
+                print("   did not move: {}% power is too little to turn the worm gear "
+                      "(quit and rerun with a higher --duty)".format(args.duty))
+                continue
             print("   {} -> motor at {:+d}{}".format(
                 "opened" if key == "o" else "closed", pos,
                 "  (stopped early: the jaws hit something)" if stalled else ""))

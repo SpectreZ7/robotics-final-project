@@ -42,18 +42,23 @@ class Gripper:
         pos = self.position()
         dist = abs(target - pos)
         if dist < 5:
-            return {"position": pos, "stalled": False}
-        return self.brick.seek(self.port, 1 if target > pos else -1, duty=self.duty,
-                               max_deg=dist, stall_s=0.3, timeout=30)
+            return {"position": pos, "stalled": False, "did_not_move": False}
+        r = self.brick.seek(self.port, 1 if target > pos else -1, duty=self.duty,
+                            max_deg=dist, stall_s=0.3, timeout=30)
+        # Too little power to start the worm gear looks like a stall at the start.
+        r["did_not_move"] = bool(r["stalled"]) and abs(r["position"] - pos) < 10
+        return r
 
     def open(self):
         r = self._go(self.open_pos)
-        return {"position": r["position"]}
+        return {"position": r["position"], "did_not_move": r["did_not_move"]}
 
     def close(self):
         """Close towards the calibrated closed position (0), never past it.
-        gripped=True if it stopped well short of closed (something in the jaws)."""
+        gripped=True if it stopped well short of closed (something in the jaws);
+        did_not_move=True if it never got going (duty too low for the worm gear)."""
         r = self._go(0)
         short = abs(r["position"])
         return {"position": r["position"], "short_of_closed": short,
-                "gripped": bool(r["stalled"]) and short > GRIP_MARGIN_DEG}
+                "did_not_move": r["did_not_move"],
+                "gripped": bool(r["stalled"]) and short > GRIP_MARGIN_DEG and not r["did_not_move"]}
