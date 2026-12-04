@@ -1,6 +1,7 @@
 """Day-1 test: open the webcam, detect ArUco markers, show their IDs.
 
-    python lab/camera_test.py                 # camera 0, auto-detect marker dictionary
+    python lab/camera_test.py                 # camera 0, dictionary from config/workspace.json
+    python lab/camera_test.py --dict auto     # guess the dictionary (can see fake ids, e.g. 998)
     python lab/camera_test.py --camera 1      # try another camera
     python lab/camera_test.py --dict 4X4_50   # skip auto-detect
 
@@ -31,7 +32,8 @@ def make_detector(name):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--camera", type=int, default=0)
-    ap.add_argument("--dict", default="auto")
+    ap.add_argument("--dict", default=vision.load_workspace()["aruco_dict"],
+                    help="marker dictionary (default: config/workspace.json); auto = guess")
     ap.add_argument("--width", type=int, default=1280)
     ap.add_argument("--height", type=int, default=720)
     args = ap.parse_args()
