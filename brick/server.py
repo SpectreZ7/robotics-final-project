@@ -118,13 +118,21 @@ class StallWatch:
         while len(self.hist) > 1 and self.hist[1][0] <= t - self.window:
             self.hist.pop(0)
 
-    def stalled(self, t):
+    def _moved(self, t):
+        """Degrees moved over the window, or None if there is not enough history yet."""
         if t < STALL_GRACE_S or self.hist[0][0] > t - self.window + 0.02:
-            return False  # not enough history yet
+            return None
         positions = [p for _, p in self.hist]
-        moved = max(positions) - min(positions)
-        expected = self.dps * self.window
-        return moved < max(2.0, STALL_FRACTION * expected)
+        return max(positions) - min(positions)
+
+    def stalled(self, t):
+        moved = self._moved(t)
+        return moved is not None and moved < max(2.0, STALL_FRACTION * self.dps * self.window)
+
+    def settled(self, t):
+        """Not moving any more (used when already within NEAR_TARGET_DEG of the target)."""
+        moved = self._moved(t)
+        return moved is not None and moved < 2.0
 
 
 def wait(ports, timeout, stall_s=STALL_WINDOW_S):
@@ -135,12 +143,13 @@ def wait(ports, timeout, stall_s=STALL_WINDOW_S):
     t0 = time.time()
     watch = {p: StallWatch(commanded.get(p, (0, None))[0], stall_s) for p in ports}
     finished_at = {}
+    settled = {}  # port -> final error (deg) for motors stopped just short of the target
     trace = []
     last_trace = -1.0
 
     def result(done, stalled, timed_out):
         return {"done": done, "stalled": stalled, "timed_out": timed_out,
-                "finished_at": finished_at, "trace": trace}
+                "finished_at": finished_at, "settled": settled, "trace": trace}
 
     while True:
         t = time.time() - t0
@@ -161,7 +170,15 @@ def wait(ports, timeout, stall_s=STALL_WINDOW_S):
             watch[p].update(t, pos)
             target = commanded.get(p, (0, None))[1]
             near = target is not None and abs(pos - target) <= NEAR_TARGET_DEG
-            if "running" in s and not near and watch[p].stalled(t):
+            if "running" not in s:
+                continue
+            if near:
+                # Stuck a degree or two short of the target (friction, a cable pulling
+                # back): call it arrived and hold here, rather than pushing until timeout.
+                if watch[p].settled(t):
+                    motor(p).stop(stop_action="hold")
+                    settled[p] = pos - target
+            elif watch[p].stalled(t):
                 stalled.append(p)
         if stalled:
             stop_all()

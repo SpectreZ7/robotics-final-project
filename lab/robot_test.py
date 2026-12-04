@@ -77,8 +77,9 @@ def move_joints(brick, joints, targets, dps):
     pos = brick.positions(joints)
     if w["stalled"] or w["timed_out"]:
         brick.stop()
+        culprits = w["stalled"] or [p for p in joints if p not in w["finished_at"]]
         raise Stop("joint {} {} on the way to {} (stopped at {})".format(
-            ",".join(w["stalled"]) or "", "STALLED" if w["stalled"] else "TIMED OUT",
+            ",".join(culprits), "STALLED" if w["stalled"] else "TIMED OUT",
             targets, [pos[p] for p in joints]), w.get("trace"))
     fin = [w["finished_at"][p] for p in moving if p in w["finished_at"]]
     gap = (max(fin) - min(fin)) if len(fin) > 1 else 0.0  # only joints that actually moved
