@@ -163,7 +163,13 @@ class Arm:
         ok = [c for c in cands
               if ranges_deg[0][0] <= c[0] <= ranges_deg[0][1] and ranges_deg[1][0] <= c[1] <= ranges_deg[1][1]]
         if not ok:
-            return None, "reachable in principle, but not inside the allowed joint ranges {}".format(ranges_deg)
+            # say what it WOULD take: the candidate that breaks the ranges least
+            def over(c):
+                return [max(lo - v, v - hi, 0.0) for v, (lo, hi) in zip(c, ranges_deg)]
+            near = min(cands, key=lambda c: sum(over(c)))
+            why = ["{} {:+.0f} (allowed {:.0f}..{:.0f})".format(name, v, lo, hi)
+                   for name, v, (lo, hi), o in zip(("shoulder", "elbow"), near, ranges_deg, over(near)) if o > 0]
+            return None, "would need " + " and ".join(why)
         cur = np.zeros(2) if current_deg is None else np.asarray(current_deg, float)
         best = min(ok, key=lambda c: np.abs(np.asarray(c) - cur).sum())
         return [float(best[0]), float(best[1])], ""

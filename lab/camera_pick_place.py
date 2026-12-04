@@ -84,11 +84,15 @@ class Camera:
                             else self.planes.marker_cm(mid, px))
         return out
 
-    def show(self, arm=None, enc=None, extra=(), text=""):
-        """Draw the model's idea of the arm (and any extra labelled points) on the frame."""
+    def show(self, arm=None, enc=None, extra=(), text="", dots=()):
+        """Draw the model's idea of the arm (and any extra labelled points) on the frame.
+        dots: table points (cm) drawn small, e.g. everywhere the grab point can reach."""
         if self.frame is None:
             return
         img = self.frame.copy()
+        for cm in dots:
+            c = tuple(int(round(v)) for v in self.planes.to_px(cm, 0.0))
+            cv2.circle(img, c, 3, (0, 255, 0), -1)
         pts = []
         if arm is not None and enc is not None:
             p = arm.points(enc)
@@ -137,6 +141,14 @@ def move(brick, joints, target, dps):
                 raise
             print("      (slow going at {}: {:.0f} deg to go, trying again)".format(rt.pose_str(joints, now), gap))
             last_gap = gap
+
+
+def reach_cloud(arm, ranges, n=16):
+    """Where the grab point can go: a grid over the allowed joint ranges."""
+    if arm.tool_uv is None:
+        return []
+    return [arm.points([a, b])["grab"] for a in np.linspace(ranges[0][0], ranges[0][1], n)
+            for b in np.linspace(ranges[1][0], ranges[1][1], n)]
 
 
 def encoders(brick, joints):
@@ -349,9 +361,14 @@ def main():
                     move(brick, joints, [0, 0], args.dps)
 
                 # 4. Fetch -------------------------------------------------------------------
+                cloud = reach_cloud(arm, ranges)
                 while True:
-                    cmd = input("\n4) Put the object (marker {}) and the destination marker ({}) down, "
-                                "then Enter (q = quit) ".format(args.object, args.dest)).strip().lower()
+                    cam.look()
+                    cam.show(arm, encoders(brick, joints), dots=cloud,
+                             text="green dots: where I can put my grab point")
+                    cmd = input("\n4) Put the object (marker {}) and the destination marker ({}) down, both ON "
+                                "the green dots in the camera window, then Enter (q = quit) ".format(
+                                    args.object, args.dest)).strip().lower()
                     if cmd == "q":
                         break
                     seen = cam.look(heights=heights)
@@ -366,7 +383,8 @@ def main():
                     record["runs"].append(run)
                     for name, p in (("object", obj), ("destination", dest)):
                         if arm.reach(p, ranges)[0] is None:
-                            print("   REFUSED: {} {}".format(name, arm.reach(p, ranges)[1]))
+                            print("   REFUSED: the {} at ({:.0f}, {:.0f}) cm {} -- put it on the green dots".format(
+                                name, p[0], p[1], arm.reach(p, ranges)[1]))
                             run["refused"] = "{}: {}".format(name, arm.reach(p, ranges)[1])
                             break
                     if "refused" in run:
