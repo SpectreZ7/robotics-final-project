@@ -139,9 +139,23 @@ def learn_body(brick, cam, joints, ranges, dps):
     el = np.linspace(ranges[1][0], ranges[1][1], 4)
     poses = [[float(a), float(b)] for i, a in enumerate(sh)
              for b in (el if i % 2 == 0 else el[::-1])]        # snake: short moves
-    enc, elbow, tip, rows = [], [], [], []
+    enc, elbow, tip, rows, blocked = [], [], [], [], []
+    last_ok = [0.0, 0.0]
     for k, pose in enumerate(poses):
-        rt.move_joints(brick, joints, pose, dps)
+        # Each joint's range was measured with the OTHER joint at home; some combinations
+        # run the arm into itself (Dec 4: shoulder +59 with the elbow folded to 150 stalled
+        # every time). A blocked pose is skipped -- knowing where it cannot go is useful too.
+        try:
+            rt.move_joints(brick, joints, pose, dps)
+        except rt.Stop as e:
+            brick.stop()
+            stuck = encoders(brick, joints)
+            blocked.append({"target": pose, "stopped_at": stuck})
+            print("   pose {:2d}/{}: {} BLOCKED (stopped at {}) -- skipped, backing off".format(
+                k + 1, len(poses), rt.pose_str(joints, pose), rt.pose_str(joints, stuck)))
+            rt.move_joints(brick, joints, last_ok, dps)
+            continue
+        last_ok = pose
         time.sleep(0.4)
         seen = look_arm(cam)
         e = encoders(brick, joints)
@@ -166,6 +180,7 @@ def learn_body(brick, cam, joints, ranges, dps):
     print("   fitting...")
     arm = am.learn(enc, elbow, tip, joints)
     arm.info["ranges"] = ranges
+    arm.info["blocked"] = blocked
     errs = arm.info["per_pose_cm"]   # per pose [marker 11, tip]: a bad pose stands out
     print("   per-pose error (cm, marker 11 / tip):")
     for e, (a, b) in zip(enc, errs):
@@ -332,34 +347,42 @@ def main():
                             break
                     if "refused" in run:
                         continue
-                    grip.open()
-                    pre = behind(arm, brick, joints, obj, ranges)
-                    if pre is not None and arm.reach(pre, ranges)[0] is not None:
-                        go(brick, cam, arm, joints, pre, ranges, args.dps, "approach", correct=False)
-                    err = go(brick, cam, arm, joints, obj, ranges, args.dps, "object")
-                    run["steps"].append(["at object", err])
-                    print("   at the object" + ("" if err is None else ", grab point {:.1f} cm off".format(err)))
-                    c = grip.close()
-                    held = ("DID NOT MOVE (raise --grip-duty)" if c["did_not_move"]
-                            else "holding something" if c["gripped"] else "closed fully: missed it?")
-                    run["steps"].append(["grip", held])
-                    print("   gripper: " + held)
-                    err = go(brick, cam, arm, joints, dest, ranges, args.dps, "destination")
-                    run["steps"].append(["at destination", err])
-                    print("   at the destination" + ("" if err is None else ", {:.1f} cm off".format(err)))
-                    grip.open()
-                    back = behind(arm, brick, joints, dest, ranges)
-                    if back is not None and arm.reach(back, ranges)[0] is not None:
-                        go(brick, cam, arm, joints, back, ranges, args.dps, "back off", correct=False)
-                    rt.move_joints(brick, joints, [0, 0], args.dps)
-                    seen = cam.look(heights=heights)
-                    if args.object in seen:
-                        miss = float(np.hypot(*(np.asarray(seen[args.object]) - dest)))
-                        run["placed_off_cm"] = miss
-                        print("   DONE: object is {:.1f} cm from the destination marker".format(miss))
-                    else:
-                        print("   DONE (object marker not visible to check the placement)")
-                    cam.show(arm, encoders(brick, joints), [("dest", dest, 0, (0, 255, 0))], text="done")
+                    try:
+                        grip.open()
+                        pre = behind(arm, brick, joints, obj, ranges)
+                        if pre is not None and arm.reach(pre, ranges)[0] is not None:
+                            go(brick, cam, arm, joints, pre, ranges, args.dps, "approach", correct=False)
+                        err = go(brick, cam, arm, joints, obj, ranges, args.dps, "object")
+                        run["steps"].append(["at object", err])
+                        print("   at the object" + ("" if err is None else ", grab point {:.1f} cm off".format(err)))
+                        c = grip.close()
+                        held = ("DID NOT MOVE (raise --grip-duty)" if c["did_not_move"]
+                                else "holding something" if c["gripped"] else "closed fully: missed it?")
+                        run["steps"].append(["grip", held])
+                        print("   gripper: " + held)
+                        err = go(brick, cam, arm, joints, dest, ranges, args.dps, "destination")
+                        run["steps"].append(["at destination", err])
+                        print("   at the destination" + ("" if err is None else ", {:.1f} cm off".format(err)))
+                        grip.open()
+                        back = behind(arm, brick, joints, dest, ranges)
+                        if back is not None and arm.reach(back, ranges)[0] is not None:
+                            go(brick, cam, arm, joints, back, ranges, args.dps, "back off", correct=False)
+                        rt.move_joints(brick, joints, [0, 0], args.dps)
+                        seen = cam.look(heights=heights)
+                        if args.object in seen:
+                            miss = float(np.hypot(*(np.asarray(seen[args.object]) - dest)))
+                            run["placed_off_cm"] = miss
+                            print("   DONE: object is {:.1f} cm from the destination marker".format(miss))
+                        else:
+                            print("   DONE (object marker not visible to check the placement)")
+                        cam.show(arm, encoders(brick, joints), [("dest", dest, 0, (0, 255, 0))], text="done")
+                    except rt.Stop as e:
+                        # a move ran into something (the arm itself, an obstacle, a cable): give up on
+                        # this one, go home, and wait for the next -- not the end of the session
+                        brick.stop()
+                        print("   BLOCKED: {} -- going home".format(e))
+                        run["blocked"] = str(e)
+                        rt.move_joints(brick, joints, [0, 0], args.dps)
             except rt.Stop as e:
                 brick.stop()
                 print("\nSTOPPED: {}".format(e))

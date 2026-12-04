@@ -1,0 +1,29 @@
+{
+ "time": "2026-12-04 16:41:56",
+ "args": {
+  "host": "fe80::2016:53ff:fe4a:801d%37",
+  "port": 5000,
+  "camera": 1,
+  "joints": [
+   "D",
+   "C"
+  ],
+  "shoulder": [
+   -35.0,
+   59.0
+  ],
+  "elbow": [
+   0.0,
+   150.0
+  ],
+  "object": 30,
+  "dest": 31,
+  "object_height": 13.0,
+  "dps": 30,
+  "grip_duty": 50,
+  "relearn": false,
+  "reteach": false
+ },
+ "runs": [],
+ "stopped": "joint D STALLED on the way to [59.0, 150.0] (stopped at [46, 149])"
+}
