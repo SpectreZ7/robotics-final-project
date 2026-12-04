@@ -1,7 +1,7 @@
 """Camera-guided pick and place: the arm learns its own body from the camera, then
 fetches an object (marker 30 on top) and brings it to a destination (marker 31, flat).
 
-    python lab/camera_pick_place.py <brick-addr> --camera 1 --object-height 5
+    python lab/camera_pick_place.py <brick-addr> --camera 1 --object-height 13
     python lab/camera_pick_place.py <brick-addr> --camera 1 --relearn --reteach
 
 Needs: both camera calibrations (lab/calibrate_table.py, and --name arm), the gripper
@@ -208,8 +208,8 @@ def main():
     ap.add_argument("--elbow", nargs=2, type=float, default=[0, 140], metavar=("LO", "HI"))
     ap.add_argument("--object", type=int, default=30, help="marker id on top of the object")
     ap.add_argument("--dest", type=int, default=31, help="marker id lying at the destination")
-    ap.add_argument("--object-height", type=float, default=5.0,
-                    help="height of the object's marker above the table, cm")
+    ap.add_argument("--object-height", type=float, default=13.0,
+                    help="height of the object's marker above the table, cm (our object: 13)")
     ap.add_argument("--dps", type=float, default=30)
     ap.add_argument("--grip-duty", type=int, default=50)
     ap.add_argument("--relearn", action="store_true", help="home + learn even if a model is saved")
