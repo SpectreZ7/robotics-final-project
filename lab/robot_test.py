@@ -37,7 +37,7 @@ RANGE_STALL_S = 1.0  # the arm drags on the table and moves in stops and starts 
 RANGE_MAX = 150     # furthest a range sweep goes each way
 BACK_OFF = 5        # after touching a limit, back away this far
 MARGIN = 10         # test moves stay this far inside the measured limits
-STALL_S = 0.5       # set from --stall-s
+STALL_S = 1.0       # set from --stall-s (1 s, like the range sweep: stick-slip)
 
 
 class Stop(Exception):
@@ -114,7 +114,7 @@ def main():
     ap.add_argument("--dps", type=float, default=45, help="joint speed, deg/s")
     ap.add_argument("--skip", nargs="*", type=int, default=[], help="stage numbers to skip")
     ap.add_argument("--gripper-config", default=str(gripper_mod.CONFIG))
-    ap.add_argument("--stall-s", type=float, default=0.5,
+    ap.add_argument("--stall-s", type=float, default=1.0,
                     help="stall = under a quarter of the expected progress over this many seconds")
     args = ap.parse_args()
     global STALL_S
