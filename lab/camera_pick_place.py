@@ -115,6 +115,30 @@ class Camera:
         cv2.destroyAllWindows()
 
 
+RETRIES = 3          # a stalled move is tried again while it keeps gaining ground
+PROGRESS_DEG = 3     # ...at least this much closer to the target than the last attempt
+
+
+def move(brick, joints, target, dps):
+    """rt.move_joints, but a stall is retried while the arm is still getting closer.
+
+    The arm drags on the table and moves in stops and starts (stick-slip); stretched out it
+    can average under half the commanded speed, which the stall check calls a stall
+    (Dec 4 16:5x: going home from shoulder +58 it stopped at +41). A real block -- the arm
+    against the brick -- makes no headway on a retry, and is raised as before."""
+    last_gap = max(abs(t - n) for t, n in zip(target, encoders(brick, joints)))
+    for attempt in range(RETRIES + 1):
+        try:
+            return rt.move_joints(brick, joints, target, dps)
+        except rt.Stop:
+            now = encoders(brick, joints)
+            gap = max(abs(t - n) for t, n in zip(target, now))
+            if attempt == RETRIES or last_gap - gap < PROGRESS_DEG:
+                raise
+            print("      (slow going at {}: {:.0f} deg to go, trying again)".format(rt.pose_str(joints, now), gap))
+            last_gap = gap
+
+
 def encoders(brick, joints):
     pos = brick.positions(joints)
     return [pos[p] for p in joints]
@@ -146,14 +170,14 @@ def learn_body(brick, cam, joints, ranges, dps):
         # run the arm into itself (Dec 4: shoulder +59 with the elbow folded to 150 stalled
         # every time). A blocked pose is skipped -- knowing where it cannot go is useful too.
         try:
-            rt.move_joints(brick, joints, pose, dps)
+            move(brick, joints, pose, dps)
         except rt.Stop as e:
             brick.stop()
             stuck = encoders(brick, joints)
             blocked.append({"target": pose, "stopped_at": stuck})
             print("   pose {:2d}/{}: {} BLOCKED (stopped at {}) -- skipped, backing off".format(
                 k + 1, len(poses), rt.pose_str(joints, pose), rt.pose_str(joints, stuck)))
-            rt.move_joints(brick, joints, last_ok, dps)
+            move(brick, joints, last_ok, dps)
             continue
         last_ok = pose
         time.sleep(0.4)
@@ -171,7 +195,7 @@ def learn_body(brick, cam, joints, ranges, dps):
             "  (corner markers {} hidden too: is someone blocking the camera?)".format(",".join(corners_gone))
             if missing and corners_gone else ""))
         cam.show(text="learning my body: pose {}/{}".format(k + 1, len(poses)))
-    rt.move_joints(brick, joints, [0, 0], dps)
+    move(brick, joints, [0, 0], dps)
     enc, elbow, tip = np.array(enc, float), np.array(elbow, float), np.array(tip, float)
     both = (~np.isnan(elbow).any(1)) & (~np.isnan(tip).any(1))
     if both.sum() < 6:
@@ -195,7 +219,7 @@ def go(brick, cam, arm, joints, target, ranges, dps, label, correct=True):
     sol, why = arm.reach(target, ranges, encoders(brick, joints))
     if sol is None:
         raise rt.Stop("{}: {}".format(label, why))
-    rt.move_joints(brick, joints, sol, dps)
+    move(brick, joints, sol, dps)
     err = None
     aim = np.asarray(target, float)
     for k in range(CORRECTIONS + 1):
@@ -217,7 +241,7 @@ def go(brick, cam, arm, joints, target, ranges, dps, label, correct=True):
             print("   ({}: correction not reachable: {})".format(label, why))
             break
         print("   {}: off by {:.1f} cm, correcting".format(label, err))
-        rt.move_joints(brick, joints, sol, dps)
+        move(brick, joints, sol, dps)
     return err
 
 
@@ -305,7 +329,7 @@ def main():
                 # 3. Teach the grab point -------------------------------------------------
                 if arm.tool_uv is None or args.reteach:
                     grip.open()
-                    rt.move_joints(brick, joints, [0, 0], args.dps)
+                    move(brick, joints, [0, 0], args.dps)
                     input("\n3) Put the object (marker {} on top) where the arm can reach, then Enter ".format(
                         args.object))
                     seen = cam.look(heights=heights)
@@ -322,7 +346,7 @@ def main():
                     arm.save()
                     print("   grab point: {:.1f} cm along link 2 from the elbow, {:+.1f} cm to the side".format(*uv))
                     record["teach"] = {"object_cm": list(map(float, obj)), "pose": pose, "tool_uv": uv.tolist()}
-                    rt.move_joints(brick, joints, [0, 0], args.dps)
+                    move(brick, joints, [0, 0], args.dps)
 
                 # 4. Fetch -------------------------------------------------------------------
                 while True:
@@ -367,7 +391,7 @@ def main():
                         back = behind(arm, brick, joints, dest, ranges)
                         if back is not None and arm.reach(back, ranges)[0] is not None:
                             go(brick, cam, arm, joints, back, ranges, args.dps, "back off", correct=False)
-                        rt.move_joints(brick, joints, [0, 0], args.dps)
+                        move(brick, joints, [0, 0], args.dps)
                         seen = cam.look(heights=heights)
                         if args.object in seen:
                             miss = float(np.hypot(*(np.asarray(seen[args.object]) - dest)))
@@ -382,7 +406,7 @@ def main():
                         brick.stop()
                         print("   BLOCKED: {} -- going home".format(e))
                         run["blocked"] = str(e)
-                        rt.move_joints(brick, joints, [0, 0], args.dps)
+                        move(brick, joints, [0, 0], args.dps)
             except rt.Stop as e:
                 brick.stop()
                 print("\nSTOPPED: {}".format(e))
