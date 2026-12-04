@@ -93,9 +93,10 @@ class Camera:
         if arm is not None and enc is not None:
             p = arm.points(enc)
             hs = self.planes.heights
-            pts += [("elbow?", p["elbow"], hs.get(am.ELBOW, 5), (0, 200, 255)),
-                    ("tip?", p["tip"], hs.get(am.TIP, 5), (0, 200, 255)),
-                    ("base", p["base"], 0, (255, 120, 0))]
+            pts += [("11?", p["m11"], hs.get(am.ELBOW, 5), (0, 200, 255)),
+                    ("10?", p["tip"], hs.get(am.TIP, 5), (0, 200, 255)),
+                    ("elbow joint", p["joint"], hs.get(am.ELBOW, 5), (255, 120, 0)),
+                    ("shoulder", p["base"], hs.get(am.ELBOW, 5), (255, 120, 0))]
             if "grab" in p:
                 pts.append(("grab?", p["grab"], hs.get(am.TIP, 5), (255, 0, 255)))
         pts += list(extra)
@@ -119,25 +120,42 @@ def encoders(brick, joints):
     return [pos[p] for p in joints]
 
 
+MAX_FIT_CM = 1.5   # a worse fit means the body is not learned: do not go on with it
+
+
+def look_arm(cam, tries=3):
+    """Look until both arm markers are seen (someone leaning in, a glare flicker)."""
+    for k in range(tries):
+        seen = cam.look()
+        if am.ELBOW in seen and am.TIP in seen:
+            break
+        time.sleep(0.5)
+    return seen
+
+
 def learn_body(brick, cam, joints, ranges, dps):
-    """Visit a grid of poses, see elbow + tip at each, fit the body."""
-    sh = np.linspace(ranges[0][0], ranges[0][1], 3)
-    el = np.linspace(ranges[1][0], ranges[1][1], 5)
+    """Visit a grid of poses, see marker 11 + tip at each, fit the body."""
+    sh = np.linspace(ranges[0][0], ranges[0][1], 4)
+    el = np.linspace(ranges[1][0], ranges[1][1], 4)
     poses = [[float(a), float(b)] for i, a in enumerate(sh)
              for b in (el if i % 2 == 0 else el[::-1])]        # snake: short moves
     enc, elbow, tip, rows = [], [], [], []
     for k, pose in enumerate(poses):
         rt.move_joints(brick, joints, pose, dps)
         time.sleep(0.4)
-        seen = cam.look()
+        seen = look_arm(cam)
         e = encoders(brick, joints)
         enc.append(e)
         elbow.append(seen.get(am.ELBOW, [np.nan, np.nan]))
         tip.append(seen.get(am.TIP, [np.nan, np.nan]))
         rows.append({"enc": e, "seen": {str(k_): list(map(float, v)) for k_, v in seen.items()}})
         missing = [n for n, m in (("elbow 11", am.ELBOW), ("tip 10", am.TIP)) if m not in seen]
-        print("   pose {:2d}/{}: {}{}".format(k + 1, len(poses), rt.pose_str(joints, e),
-                                            "   NOT SEEN: " + ", ".join(missing) if missing else ""))
+        corners_gone = [str(c) for c in range(4) if c not in seen]
+        print("   pose {:2d}/{}: {}{}{}".format(
+            k + 1, len(poses), rt.pose_str(joints, e),
+            "   NOT SEEN: " + ", ".join(missing) if missing else "",
+            "  (corner markers {} hidden too: is someone blocking the camera?)".format(",".join(corners_gone))
+            if missing and corners_gone else ""))
         cam.show(text="learning my body: pose {}/{}".format(k + 1, len(poses)))
     rt.move_joints(brick, joints, [0, 0], dps)
     enc, elbow, tip = np.array(enc, float), np.array(elbow, float), np.array(tip, float)
@@ -148,12 +166,12 @@ def learn_body(brick, cam, joints, ranges, dps):
     print("   fitting...")
     arm = am.learn(enc, elbow, tip, joints)
     arm.info["ranges"] = ranges
-    # per-pose error of the fit, so a bad pose (marker misread) stands out
-    errs = []
-    for e, ob_e, ob_t in zip(enc, elbow, tip):
-        p = arm.points(e)
-        errs.append([float(np.linalg.norm(p["elbow"] - ob_e)) if not np.isnan(ob_e).any() else None,
-                     float(np.linalg.norm(p["tip"] - ob_t)) if not np.isnan(ob_t).any() else None])
+    errs = arm.info["per_pose_cm"]   # per pose [marker 11, tip]: a bad pose stands out
+    print("   per-pose error (cm, marker 11 / tip):")
+    for e, (a, b) in zip(enc, errs):
+        flag = "   <-- " if max(x or 0 for x in (a, b)) > 2 * MAX_FIT_CM else ""
+        print("      {}: {} / {}{}".format(rt.pose_str(joints, e), "--" if a is None else "{:.1f}".format(a),
+                                       "--" if b is None else "{:.1f}".format(b), flag))
     return arm, rows, errs
 
 
@@ -167,13 +185,13 @@ def go(brick, cam, arm, joints, target, ranges, dps, label, correct=True):
     aim = np.asarray(target, float)
     for k in range(CORRECTIONS + 1):
         time.sleep(0.3)
-        seen = cam.look()
+        seen = look_arm(cam)
         enc = encoders(brick, joints)
         cam.show(arm, enc, [(label, target, 0, (0, 0, 255))], text=label)
         if am.ELBOW not in seen or am.TIP not in seen:
             print("   ({}: arm markers not seen, cannot check the position)".format(label))
             return None
-        grab = arm.grab_from_markers(seen[am.ELBOW], seen[am.TIP])
+        grab = arm.grab_from_markers(enc, seen[am.ELBOW], seen[am.TIP])
         miss = np.asarray(target) - grab
         err = float(np.hypot(*miss))
         if not correct or err <= GOOD_CM or k == CORRECTIONS:
@@ -203,8 +221,8 @@ def main():
     ap.add_argument("--port", type=int, default=5000)
     ap.add_argument("--camera", type=int, default=1)
     ap.add_argument("--joints", nargs=2, default=["D", "C"], help="shoulder, elbow ports")
-    ap.add_argument("--shoulder", nargs=2, type=float, default=[-20, 12], metavar=("LO", "HI"),
-                    help="allowed shoulder range, encoder deg from home")
+    ap.add_argument("--shoulder", nargs=2, type=float, default=[-30, 0], metavar=("LO", "HI"),
+                    help="allowed shoulder range, encoder deg from home (Dec 4: the shoulder did not follow its motor above ~0, cable)")
     ap.add_argument("--elbow", nargs=2, type=float, default=[0, 140], metavar=("LO", "HI"))
     ap.add_argument("--object", type=int, default=30, help="marker id on top of the object")
     ap.add_argument("--dest", type=int, default=31, help="marker id lying at the destination")
@@ -251,16 +269,21 @@ def main():
                     brick.reset(joints)
                     cam.look()
                     cam.show(text="home")
-                    input("\n2) I will move through ~15 poses and watch myself. Clear the table "
+                    input("\n2) I will move through 16 poses and watch myself. Clear the table "
                           "around the arm, then Enter ")
                     arm, rows, errs = learn_body(brick, cam, joints, ranges, args.dps)
                     arm.tool_uv = tool_uv
-                    arm.save()
                     print("   learned: " + arm.describe())
-                    print("   fit error {:.2f} cm over {} poses{}".format(
-                        arm.info["rms_cm"], arm.info["poses"],
-                        "   (above 1.5 cm: a marker may be misread or loose)" if arm.info["rms_cm"] > 1.5 else ""))
+                    print("   fit error {:.2f} cm over {} poses".format(arm.info["rms_cm"], arm.info["poses"]))
                     record["learn"] = {"poses": rows, "errors_cm": errs, "body": arm.describe(), "info": arm.info}
+                    if arm.info["rms_cm"] > MAX_FIT_CM:
+                        print("   That is too rough to aim with (want under {} cm). Usual causes: a joint that\n"
+                              "   does not follow its motor (cable pulling, slack, a slipping gear), a loose or\n"
+                              "   tilted marker, or a range that runs into a limit (narrow --shoulder/--elbow).".format(
+                                  MAX_FIT_CM))
+                        if input("   Use it anyway? [y/N] ").strip().lower() != "y":
+                            raise rt.Stop("body fit too rough ({:.1f} cm): not saved".format(arm.info["rms_cm"]))
+                    arm.save()
                 cam.look()
                 cam.show(arm, encoders(brick, joints), text="me, as I think I am (circles)")
 
@@ -277,7 +300,10 @@ def main():
                     print("   object at ({:.1f}, {:.1f}) cm. Now jog so the OPEN jaws surround it "
                           "(as if about to grab), then Enter.".format(*obj))
                     pose = rt.teach(brick, joints, ranges, "GRAB")
-                    uv = arm.teach_tool(pose, obj)
+                    try:
+                        uv = arm.teach_tool(pose, obj)
+                    except ValueError as e:
+                        raise rt.Stop("grab point not taught: {}".format(e))
                     arm.save()
                     print("   grab point: {:.1f} cm along link 2 from the elbow, {:+.1f} cm to the side".format(*uv))
                     record["teach"] = {"object_cm": list(map(float, obj)), "pose": pose, "tool_uv": uv.tolist()}
