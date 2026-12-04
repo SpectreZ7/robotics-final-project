@@ -33,6 +33,27 @@ LARGE, MEDIUM = "lego-ev3-l-motor", "lego-ev3-m-motor"
 class Stop(Exception):
     """A stage failed in a way that makes the rest unsafe."""
 
+    def __init__(self, msg, trace=None):
+        super().__init__(msg)
+        self.trace = trace or []
+
+
+STALL_S = 0.5  # set from --stall-s
+
+
+def print_trace(trace, joints):
+    """The last ~2 s before a stop: time, and each joint's position."""
+    rows = {}
+    for t, p, pos, state in trace:
+        rows.setdefault(t, {})[p] = (pos, state)
+    print("   motor log before the stop (time s: " + ", ".join(joints) + "):")
+    for t in sorted(rows)[-25:]:
+        cells = []
+        for p in joints:
+            pos, state = rows[t].get(p, ("?", []))
+            cells.append("{:>5} {}".format(pos, "run" if "running" in state else "   "))
+        print("     {:>6.2f}: {}".format(t, "   ".join(cells)))
+
 
 def ask(prompt):
     """Wait for Enter. Returns False if the user typed s (skip)."""
@@ -44,13 +65,13 @@ def move_joints(brick, joints, targets, dps):
     start = brick.positions(joints)
     dist = max(abs(targets[i] - start[p]) for i, p in enumerate(joints))
     moving = brick.move_many(dict(zip(joints, targets)), dps)["speeds"]
-    w = brick.wait(joints, timeout=dist / dps + 10)
+    w = brick.wait(joints, timeout=dist / dps + 10, stall_s=STALL_S)
     pos = brick.positions(joints)
     if w["stalled"] or w["timed_out"]:
         brick.stop()
         raise Stop("joint {} {} on the way to {} (stopped at {})".format(
             ",".join(w["stalled"]) or "", "STALLED" if w["stalled"] else "TIMED OUT",
-            targets, [pos[p] for p in joints]))
+            targets, [pos[p] for p in joints]), w.get("trace"))
     fin = [w["finished_at"][p] for p in moving if p in w["finished_at"]]
     gap = (max(fin) - min(fin)) if len(fin) > 1 else 0.0  # only joints that actually moved
     return [pos[p] for p in joints], gap
@@ -68,7 +89,11 @@ def main():
     ap.add_argument("--dps", type=float, default=45, help="joint speed, deg/s")
     ap.add_argument("--skip", nargs="*", type=int, default=[], help="stage numbers to skip")
     ap.add_argument("--gripper-config", default=str(gripper_mod.CONFIG))
+    ap.add_argument("--stall-s", type=float, default=0.5,
+                    help="stall = under a quarter of the expected progress over this many seconds")
     args = ap.parse_args()
+    global STALL_S
+    STALL_S = args.stall_s
     record = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "dps": args.dps, "stages": {}}
 
     def run(n):
@@ -185,7 +210,10 @@ def main():
             print("\nAll stages done.")
         except Stop as e:
             print("\nSTOPPED: {}".format(e))
+            if e.trace:
+                print_trace(e.trace, record.get("joints", []))
             record["stopped"] = str(e)
+            record["stop_trace"] = e.trace
         except KeyboardInterrupt:
             brick.stop()
             print("\nStopped (Ctrl-C).")

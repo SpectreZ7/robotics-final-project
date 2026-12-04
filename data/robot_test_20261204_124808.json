@@ -1,0 +1,29 @@
+{
+  "time": "2026-12-04 12:47:12",
+  "dps": 45,
+  "stages": {
+    "joints": {
+      "A": [
+        15,
+        -15,
+        1
+      ],
+      "B": [
+        16,
+        -15,
+        1
+      ]
+    }
+  },
+  "motors": {
+    "A": "lego-ev3-l-motor",
+    "B": "lego-ev3-l-motor",
+    "D": "lego-ev3-m-motor"
+  },
+  "joints": [
+    "A",
+    "B"
+  ],
+  "gripper": "D",
+  "stopped": "joint B STALLED on the way to [-20, -30] (stopped at [-19, -16])"
+}
