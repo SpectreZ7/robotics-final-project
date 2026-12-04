@@ -15,7 +15,10 @@ Protocol: one JSON object per line in, one JSON object per line out.
     {"op": "move_many", "targets": {"A": 60, "C": 20}, "dps": 90}
                          absolute, non-blocking; speeds scaled so all motors arrive together
     {"op": "wait", "ports": ["A"], "timeout": 10, "stall_s": 0.3}
-                         blocks until stopped; stops ALL motors on a stall (no encoder change for stall_s)
+                         blocks until stopped; stops ALL motors on a stall (far too little progress)
+    {"op": "seek", "port": "A", "direction": -1, "duty": 40, "max_deg": 3600}
+                         push at a fixed power until it stops moving or turns max_deg; blocks.
+                         Limited force: use to find end stops and to grip.
     {"op": "stop"}    brake all motors
     {"op": "coast"}   cut power to all motors
 Reply: {"ok": true, "result": ...} or {"ok": false, "error": "..."}
@@ -62,6 +65,14 @@ def stop_all(action="brake"):
 
 MIN_DPS = 5  # below this EV3 speed regulation gets jerky
 
+# What each motor was last told to do, so wait() knows how fast it should be moving
+# and where it should stop. {port: (dps, absolute target or None)}
+commanded = {}
+
+
+def command_move(port, dps, target):
+    commanded[port] = (abs(float(dps)), target)
+
 
 def move_many(targets, dps):
     """Start several motors towards absolute targets so they all arrive together.
@@ -79,24 +90,50 @@ def move_many(targets, dps):
         if d >= 1:
             speeds[p] = max(dps * d / biggest, MIN_DPS)
     for p, s in speeds.items():  # start back-to-back to keep the skew small
+        command_move(p, s, targets[p])
         motor(p).on_to_position(SpeedDPS(s), targets[p], brake=True, block=False)
     return {"speeds": speeds}
 
 
-STALL_GRACE_S = 0.3    # ignore "stalled" right after a start: speed is still ~0 then
-STALL_NOMOVE_S = 0.3   # ...and only believe it if the encoder has not changed for this long.
-# ev3dev raises "stalled" spuriously at low speeds (~5-10 deg/s) while the motor is
-# still turning; a motor pressed against an obstacle stops changing position.
+# Stall detection by PROGRESS, not by ev3dev's "stalled" flag (unreliable: set at every
+# start and constantly at low speed) and not by "encoder exactly still" (a motor jammed
+# against a stop jitters a degree or two as the parts flex, which hid a stall before).
+STALL_GRACE_S = 0.3      # ignore the first moments of a move while it speeds up
+STALL_WINDOW_S = 0.3     # look at progress over this window...
+STALL_MIN_DEG = 8        # ...but at least long enough to expect this many degrees
+STALL_FRACTION = 0.25    # stalled if it moved less than this fraction of the expected
+NEAR_TARGET_DEG = 3      # creeping onto the target at the end of a move is not a stall
 
 
-def wait(ports, timeout, stall_s=STALL_NOMOVE_S):
-    """Poll until every port has stopped. A sustained stall on any port stops everything.
+class StallWatch:
+    """Per-motor history of positions; says when progress is far below the speed."""
+
+    def __init__(self, dps, window_s):
+        self.dps = dps
+        self.window = max(window_s, STALL_MIN_DEG / dps) if dps > 0 else window_s
+        self.hist = []
+
+    def update(self, t, pos):
+        self.hist.append((t, pos))
+        while len(self.hist) > 1 and self.hist[1][0] <= t - self.window:
+            self.hist.pop(0)
+
+    def stalled(self, t):
+        if t < STALL_GRACE_S or self.hist[0][0] > t - self.window + 0.02:
+            return False  # not enough history yet
+        positions = [p for _, p in self.hist]
+        moved = max(positions) - min(positions)
+        expected = self.dps * self.window
+        return moved < max(2.0, STALL_FRACTION * expected)
+
+
+def wait(ports, timeout, stall_s=STALL_WINDOW_S):
+    """Poll until every port has stopped. A stall on any port stops everything.
 
     Returns a short trace of (t, port, position, state) so failures can be diagnosed.
     """
     t0 = time.time()
-    last_pos = {}
-    last_move = {}
+    watch = {p: StallWatch(commanded.get(p, (0, None))[0], stall_s) for p in ports}
     finished_at = {}
     trace = []
     last_trace = -1.0
@@ -121,11 +158,10 @@ def wait(ports, timeout, stall_s=STALL_NOMOVE_S):
         stalled = []
         for p, s in states.items():
             pos = motor(p).position
-            if pos != last_pos.get(p):
-                last_pos[p] = pos
-                last_move[p] = t
-            if ("stalled" in s and "running" in s and t > STALL_GRACE_S
-                    and t - last_move[p] >= stall_s):
+            watch[p].update(t, pos)
+            target = commanded.get(p, (0, None))[1]
+            near = target is not None and abs(pos - target) <= NEAR_TARGET_DEG
+            if "running" in s and not near and watch[p].stalled(t):
                 stalled.append(p)
         if stalled:
             stop_all()
@@ -136,6 +172,45 @@ def wait(ports, timeout, stall_s=STALL_NOMOVE_S):
             stop_all()
             return result(False, [], True)
         time.sleep(0.01)
+
+
+def seek(port, direction, duty, max_deg, stall_s, timeout):
+    """Push one motor at a FIXED POWER (duty %, not a speed) until it stops moving or
+    has turned max_deg. Limited power means limited force on whatever stops it --
+    use this to find end stops and to grip. Returns where it stopped and why."""
+    m = motor(port)
+    start = m.position
+    duty = max(5, min(100, abs(int(duty))))
+    commanded[port] = (0, None)
+    m.duty_cycle_sp = duty if direction > 0 else -duty
+    m.run_direct()
+    t0 = time.time()
+    hist = []
+    trace = []
+    try:
+        while True:
+            t = time.time() - t0
+            pos = m.position
+            hist.append((t, pos))
+            while len(hist) > 1 and hist[1][0] <= t - stall_s:
+                hist.pop(0)
+            if not trace or t - trace[-1][0] >= 0.05:
+                trace.append([round(t, 3), port, pos, ["run-direct"]])
+                while len(trace) > 60:
+                    del trace[20]
+            if abs(pos - start) >= max_deg:
+                return {"position": pos, "stalled": False, "reason": "max", "trace": trace}
+            window_full = hist[0][0] <= t - stall_s + 0.02
+            if t > STALL_GRACE_S and window_full:
+                moved = max(p for _, p in hist) - min(p for _, p in hist)
+                if moved < 3:
+                    return {"position": pos, "stalled": True, "reason": "stopped moving",
+                            "trace": trace}
+            if t > timeout:
+                return {"position": pos, "stalled": False, "reason": "timeout", "trace": trace}
+            time.sleep(0.01)
+    finally:
+        m.stop(stop_action="brake")
 
 
 def handle(cmd):
@@ -151,17 +226,22 @@ def handle(cmd):
             motor(p).position = 0
         return None
     if op == "move":
-        motor(cmd["port"]).on_for_degrees(SpeedDPS(cmd.get("dps", 90)), cmd["deg"],
-                                          brake=True, block=False)
+        p, dps = cmd["port"], cmd.get("dps", 90)
+        command_move(p, dps, motor(p).position + int(round(cmd["deg"])))
+        motor(p).on_for_degrees(SpeedDPS(dps), cmd["deg"], brake=True, block=False)
         return None
     if op == "move_to":
-        motor(cmd["port"]).on_to_position(SpeedDPS(cmd.get("dps", 90)), int(round(cmd["pos"])),
-                                          brake=True, block=False)
+        p, dps, pos = cmd["port"], cmd.get("dps", 90), int(round(cmd["pos"]))
+        command_move(p, dps, pos)
+        motor(p).on_to_position(SpeedDPS(dps), pos, brake=True, block=False)
         return None
     if op == "move_many":
         return move_many(cmd["targets"], float(cmd.get("dps", 90)))
     if op == "wait":
-        return wait(ports_arg(cmd), cmd.get("timeout", 10.0), cmd.get("stall_s", STALL_NOMOVE_S))
+        return wait(ports_arg(cmd), cmd.get("timeout", 10.0), cmd.get("stall_s", STALL_WINDOW_S))
+    if op == "seek":
+        return seek(cmd["port"], cmd.get("direction", 1), cmd.get("duty", 40),
+                    cmd.get("max_deg", 3600), cmd.get("stall_s", 0.3), cmd.get("timeout", 30.0))
     if op == "stop":
         stop_all("brake")
         return None

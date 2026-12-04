@@ -31,30 +31,23 @@ sys.path.insert(0, str(ROOT))
 from knowthyself.brick_client import Brick  # noqa: E402
 
 
-STALL_S = 0.6  # set from --stall-s
+STALL_S = 0.3  # set from --stall-s
 
 
-def show_trace(w):
-    """Print how the motor moved, so a stop can be told apart from a slow start."""
-    rows = w.get("trace", [])
-    print("      motor log (time s, position, state):")
-    shown = rows if len(rows) <= 18 else rows[:12] + [None] + rows[-6:]
-    for row in shown:
-        if row is None:
-            print("           ...")
-            continue
-        t, _, pos, state = row
-        print("        {:>6}  {:>5}  {}".format(t, pos, ",".join(state)))
+DUTY = 40  # set from --duty
 
 
-def run_until_stop(brick, m, delta, dps):
-    """Relative move; returns (position reached, stalled?, seconds)."""
+def run_until_stop(brick, m, delta, dps=None):
+    """Push at limited power (--duty) until the jaws stop or the motor has turned |delta|.
+
+    Returns (position reached, stopped by something?, seconds). Limited power, so an end
+    stop or an object only ever feels a gentle push."""
     start = time.time()
-    brick.move(m, delta, dps)
-    w = brick.wait([m], timeout=abs(delta) / dps + 5, stall_s=STALL_S)
-    if w["stalled"]:
-        show_trace(w)
-    return brick.positions([m])[m], bool(w["stalled"]), round(time.time() - start, 2)
+    r = brick.seek(m, 1 if delta > 0 else -1, duty=DUTY, max_deg=abs(delta), stall_s=STALL_S,
+                   timeout=60)
+    if r["reason"] == "timeout":
+        print("      (gave up after 60 s)")
+    return r["position"], bool(r["stalled"]), round(time.time() - start, 2)
 
 
 def go_to(brick, m, pos, dps):
@@ -72,8 +65,9 @@ def main():
     # Defaults suit a worm-gear gripper: the motor turns many times per jaw stroke,
     # so it runs fast, and searches far. Motor degrees, not jaw degrees.
     ap.add_argument("--dps", type=float, default=900, help="cycling speed in motor deg/s (max ~1400)")
-    ap.add_argument("--search-dps", type=float, default=400,
-                    help="speed when looking for the ends and gripping (gentler on the stops)")
+    ap.add_argument("--duty", type=int, default=40,
+                    help="motor power %% when looking for the ends and gripping. Limits the force "
+                         "on the end stops / object. Raise it if the jaws do not move at all")
     ap.add_argument("--max", type=float, default=6000,
                     help="furthest to search for each end, motor degrees (a worm gear needs many turns)")
     ap.add_argument("--margin", type=float, default=90,
@@ -84,8 +78,9 @@ def main():
                     help="call it a stall after the motor has not turned for this long. Keep it short: "
                          "a worm gear multiplies the force on the end stops")
     args = ap.parse_args()
-    global STALL_S
+    global STALL_S, DUTY
     STALL_S = args.stall_s
+    DUTY = args.duty
 
     with Brick(args.host, args.port) as brick:
         found = brick.scan()
@@ -95,12 +90,12 @@ def main():
         print("Gripper motor on port {}  ({})".format(m, found[m]))
         brick.reset([m])
         record = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "motor": m, "dps": args.dps,
-                  "search_dps": args.search_dps}
+                  "duty": args.duty}
 
         try:
             # 1. Ends -----------------------------------------------------------
-            sdps = args.search_dps
-            print("\n1) Finding the ends at {:.0f} deg/s (watch which way the jaws move first)".format(sdps))
+            sdps = args.dps / 2  # for plain moves near the ends
+            print("\n1) Finding the ends at {}% power (watch which way the jaws move first)".format(args.duty))
             neg, neg_stall, t1 = run_until_stop(brick, m, -args.max, sdps)
             print("   '-' end: {:+d} deg  {}  ({} s)".format(
                 neg, "stopped by the mechanism" if neg_stall else "NO STOP within --max", t1))
