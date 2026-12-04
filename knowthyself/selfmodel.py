@@ -89,6 +89,13 @@ def forward(enc, layout: Layout, b: Body):
 
 
 MARKERS = ("elbow", "mid", "tip")
+# NOTE (Dec 4, real robot -- see config/workspace.json):
+#  - Marker 12 is on LINK 1, not mid-link-2 (link 2 is too short for it). Until the model
+#    has a link-1 marker, pass the "mid" column as NaN (not seen) and fit with
+#    fit_bend=False: with no mid-link-2 marker the bend beta cannot be observed.
+#    Markers: 11 = elbow, 10 = tip, 12 = link 1. Heights 4.8 / 5.0 / 5.5 cm above the table.
+#  - Real ports: shoulder = D, elbow = C, gripper (tool) = B. Layout indexes 0..2 as "ABC",
+#    so map the real ports onto those columns when feeding real encoder data.
 
 
 def capsules(q1, q2, b: Body):
