@@ -10,6 +10,8 @@
   },
   "arm_markers": {"tip": 10, "elbow": 11, "link1": 12},
   "_arm_markers_help": "Dec 4: 12 sits on link 1 (link 2 is short), not mid-link-2 as selfmodel.py assumes; feed it to the fit as not seen (NaN) unless the model gets a link-1 marker. Marker heights above the table: link1 5.5, elbow 4.8, tip 5.0 cm; arm homography calibrated at ~5.1 cm.",
+  "arm_plane_cm": 5.1,
+  "marker_heights_cm": {"10": 5.0, "11": 4.8, "12": 5.5},
   "obstacle_ids_from": 20,
   "target_ids_from": 30
 }
