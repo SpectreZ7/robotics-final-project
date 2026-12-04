@@ -38,6 +38,7 @@ RANGE_MAX = 150     # furthest a range sweep goes each way
 BACK_OFF = 5        # after touching a limit, back away this far
 MARGIN = 10         # test moves stay this far inside the measured limits
 STALL_S = 1.0       # set from --stall-s (1 s, like the range sweep: stick-slip)
+MIN_JOINT_DPS = 20  # slowest a joint is ever asked to go (slower: the arm sticks)
 
 
 class Stop(Exception):
@@ -71,9 +72,15 @@ def print_trace(trace, joints):
 def move_joints(brick, joints, targets, dps):
     """Timed move of both joints to absolute targets (degrees from home). Raises Stop on a stall."""
     start = brick.positions(joints)
-    dist = max(abs(targets[i] - start[p]) for i, p in enumerate(joints))
-    moving = brick.move_many(dict(zip(joints, targets)), dps)["speeds"]
-    w = brick.wait(joints, timeout=dist / dps + 10, stall_s=STALL_S)
+    deltas = {p: abs(targets[i] - start[p]) for i, p in enumerate(joints)}
+    dist = max(deltas.values())
+    # Scale speeds so the joints arrive together -- but never below MIN_JOINT_DPS: the
+    # loaded arm barely moves at a few deg/s (13:36 run: shoulder asked for 6 deg/s, crawled).
+    moving = {p: max(dps * d / dist, MIN_JOINT_DPS) for p, d in deltas.items() if d >= 1} if dist else {}
+    for i, p in enumerate(joints):
+        if p in moving:
+            brick.move_to(p, targets[i], moving[p])
+    w = brick.wait(joints, timeout=dist / min(dps, MIN_JOINT_DPS) + 10, stall_s=STALL_S)
     pos = brick.positions(joints)
     if w["stalled"] or w["timed_out"]:
         brick.stop()
