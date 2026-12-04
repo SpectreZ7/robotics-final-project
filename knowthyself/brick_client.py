@@ -52,8 +52,8 @@ class Brick:
         """
         return self.call("move_many", targets=targets, dps=dps)
 
-    def wait(self, ports=None, timeout=10.0):
-        """Block until motors stop.
+    def wait(self, ports=None, timeout=10.0, stall_s=None):
+        """Block until motors stop. A stall = no encoder change for stall_s (server default 0.3 s).
 
         Returns {"done", "stalled", "timed_out", "finished_at": {port: s}, "trace"}.
         """
@@ -61,7 +61,8 @@ class Brick:
         old = self.sock.gettimeout()
         self.sock.settimeout(timeout + 10)
         try:
-            return self.call("wait", ports=ports, timeout=timeout)
+            kw = {} if stall_s is None else {"stall_s": stall_s}
+            return self.call("wait", ports=ports, timeout=timeout, **kw)
         finally:
             self.sock.settimeout(old)
 

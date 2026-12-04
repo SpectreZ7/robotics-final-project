@@ -1,0 +1,55 @@
+{
+  "test": "jog",
+  "time": "2026-12-04 10:31:44",
+  "motors": {
+    "D": "lego-ev3-l-motor",
+    "A": "lego-ev3-l-motor"
+  },
+  "ports": [
+    "A",
+    "D"
+  ],
+  "dps": 45,
+  "results": {
+    "A": [
+      {
+        "target": 10,
+        "read": 10,
+        "stalled": false,
+        "time_s": 0.273
+      },
+      {
+        "target": -10,
+        "read": -11,
+        "stalled": false,
+        "time_s": 0.471
+      },
+      {
+        "target": 0,
+        "read": 0,
+        "stalled": false,
+        "time_s": 0.274
+      }
+    ],
+    "D": [
+      {
+        "target": 10,
+        "read": 10,
+        "stalled": false,
+        "time_s": 0.231
+      },
+      {
+        "target": -10,
+        "read": -10,
+        "stalled": false,
+        "time_s": 0.467
+      },
+      {
+        "target": 0,
+        "read": 0,
+        "stalled": false,
+        "time_s": 0.238
+      }
+    ]
+  }
+}

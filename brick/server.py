@@ -14,7 +14,8 @@ Protocol: one JSON object per line in, one JSON object per line out.
     {"op": "move_to", "port": "A", "pos": 0, "dps": 90}     absolute, non-blocking
     {"op": "move_many", "targets": {"A": 60, "C": 20}, "dps": 90}
                          absolute, non-blocking; speeds scaled so all motors arrive together
-    {"op": "wait", "ports": ["A"], "timeout": 10}   -> blocks until stopped; stops ALL motors on a stall
+    {"op": "wait", "ports": ["A"], "timeout": 10, "stall_s": 0.3}
+                         blocks until stopped; stops ALL motors on a stall (no encoder change for stall_s)
     {"op": "stop"}    brake all motors
     {"op": "coast"}   cut power to all motors
 Reply: {"ok": true, "result": ...} or {"ok": false, "error": "..."}
@@ -88,7 +89,7 @@ STALL_NOMOVE_S = 0.3   # ...and only believe it if the encoder has not changed f
 # still turning; a motor pressed against an obstacle stops changing position.
 
 
-def wait(ports, timeout):
+def wait(ports, timeout, stall_s=STALL_NOMOVE_S):
     """Poll until every port has stopped. A sustained stall on any port stops everything.
 
     Returns a short trace of (t, port, position, state) so failures can be diagnosed.
@@ -110,10 +111,12 @@ def wait(ports, timeout):
         for p in ports:
             if t > 0.05 and p not in finished_at and "running" not in states[p]:
                 finished_at[p] = round(t, 3)
-        if t - last_trace >= 0.05 and len(trace) < 60:
+        if t - last_trace >= 0.05:
             last_trace = t
             for p in ports:
                 trace.append([round(t, 3), p, motor(p).position, states[p]])
+            while len(trace) > 60:  # keep the first 20 rows and the most recent 40
+                del trace[20]
 
         stalled = []
         for p, s in states.items():
@@ -122,7 +125,7 @@ def wait(ports, timeout):
                 last_pos[p] = pos
                 last_move[p] = t
             if ("stalled" in s and "running" in s and t > STALL_GRACE_S
-                    and t - last_move[p] >= STALL_NOMOVE_S):
+                    and t - last_move[p] >= stall_s):
                 stalled.append(p)
         if stalled:
             stop_all()
@@ -158,7 +161,7 @@ def handle(cmd):
     if op == "move_many":
         return move_many(cmd["targets"], float(cmd.get("dps", 90)))
     if op == "wait":
-        return wait(ports_arg(cmd), cmd.get("timeout", 10.0))
+        return wait(ports_arg(cmd), cmd.get("timeout", 10.0), cmd.get("stall_s", STALL_NOMOVE_S))
     if op == "stop":
         stop_all("brake")
         return None

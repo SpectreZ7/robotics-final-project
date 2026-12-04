@@ -1,0 +1,39 @@
+{
+  "test": "range",
+  "time": "2026-12-04 10:32:00",
+  "motors": {
+    "D": "lego-ev3-l-motor",
+    "A": "lego-ev3-l-motor"
+  },
+  "ports": [
+    "A",
+    "D"
+  ],
+  "dps": 20,
+  "results": {
+    "A": {
+      "min": {
+        "limit": -121,
+        "stalled": false,
+        "timed_out": false
+      },
+      "max": {
+        "limit": 1,
+        "stalled": true,
+        "timed_out": false
+      }
+    },
+    "D": {
+      "min": {
+        "limit": -121,
+        "stalled": false,
+        "timed_out": false
+      },
+      "max": {
+        "limit": 121,
+        "stalled": false,
+        "timed_out": false
+      }
+    }
+  }
+}

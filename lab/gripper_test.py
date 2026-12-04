@@ -28,18 +28,36 @@ sys.path.insert(0, str(ROOT))
 from knowthyself.brick_client import Brick  # noqa: E402
 
 
+STALL_S = 0.6  # set from --stall-s
+
+
+def show_trace(w):
+    """Print how the motor moved, so a stop can be told apart from a slow start."""
+    rows = w.get("trace", [])
+    print("      motor log (time s, position, state):")
+    shown = rows if len(rows) <= 18 else rows[:12] + [None] + rows[-6:]
+    for row in shown:
+        if row is None:
+            print("           ...")
+            continue
+        t, _, pos, state = row
+        print("        {:>6}  {:>5}  {}".format(t, pos, ",".join(state)))
+
+
 def run_until_stop(brick, m, delta, dps):
     """Relative move; returns (position reached, stalled?, seconds)."""
     start = time.time()
     brick.move(m, delta, dps)
-    w = brick.wait([m], timeout=abs(delta) / dps + 5)
+    w = brick.wait([m], timeout=abs(delta) / dps + 5, stall_s=STALL_S)
+    if w["stalled"]:
+        show_trace(w)
     return brick.positions([m])[m], bool(w["stalled"]), round(time.time() - start, 2)
 
 
 def go_to(brick, m, pos, dps):
     start = time.time()
     brick.move_to(m, pos, dps)
-    w = brick.wait([m], timeout=30)
+    w = brick.wait([m], timeout=30, stall_s=STALL_S)
     return brick.positions([m])[m], bool(w["stalled"]), round(time.time() - start, 2)
 
 
@@ -54,7 +72,11 @@ def main():
     ap.add_argument("--margin", type=float, default=10, help="stop this far short of each end when cycling")
     ap.add_argument("--cycles", type=int, default=5)
     ap.add_argument("--no-grip", action="store_true")
+    ap.add_argument("--stall-s", type=float, default=0.6,
+                    help="call it a stall after the motor has not turned for this long")
     args = ap.parse_args()
+    global STALL_S
+    STALL_S = args.stall_s
 
     with Brick(args.host, args.port) as brick:
         found = brick.scan()
