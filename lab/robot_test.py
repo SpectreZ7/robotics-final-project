@@ -12,9 +12,9 @@ Stages (each waits for Enter, so you can watch; type s to skip a stage):
   4. joints     each joint alone: up to +-15, back to 0
   5. gripper    open, close, open (uses config/gripper.json from lab/gripper_jog.py)
   6. together   a few moves with both joints timed to arrive together
-  7. pick+place joints go limp, you move the arm BY HAND to the pick spot and the
-                place spot (or type the two angles); the robot replays it:
-                open -> go to pick -> close -> go to place -> open -> home
+  7. pick+place you jog the arm with the motors (a/d, j/l) to the pick spot and the
+                place spot (or type the two angles; --hand to push it by hand instead);
+                the robot replays it: open -> go to pick -> close -> go to place -> open -> home
 
 A stall outside the range stage stops all motors and ends the test, printing the
 motor log. Ctrl-C brakes everything. Results are saved to data/robot_test_<time>.json.
@@ -113,6 +113,64 @@ def pose_str(joints, values):
     return "  ".join("{}={:+d}".format(p, int(v)) for p, v in zip(joints, values))
 
 
+JOG_DPS = 20
+JOG_KEYS = {"a": (0, -1), "d": (0, 1), "j": (1, -1), "l": (1, 1)}
+
+
+def teach(brick, joints, safe, name, by_hand=False):
+    """Bring the arm to a spot and return its joint angles.
+
+    Jogging with the motors (default) records exactly where the motors put the arm.
+    Moving it by hand with the motors limp is less reliable: the cables pull the arm
+    away as soon as you let go to press Enter, and the gear play is taken up from the
+    other side when the motors replay it (13:47 run: PICK replayed well off).
+    """
+    if by_hand:
+        brick.coast()
+        input("   Hold the arm at the {} spot and press Enter WITHOUT letting go: ".format(name))
+        pos = brick.positions(joints)
+        pose = [pos[p] for p in joints]
+        print("   {} = {}".format(name, pose_str(joints, pose)))
+        return pose
+    step = 5
+    print("   Jog the arm to the {} spot.  a/d = {} -/+,  j/l = {} -/+  (repeat a letter for "
+          "more steps: ddd)\n   a number = step size (now {} deg), two numbers = go to those "
+          "angles, Enter alone = record".format(name, joints[0], joints[1], step))
+    while True:
+        pos = brick.positions(joints)
+        here = [pos[p] for p in joints]
+        raw = input("   {} at {} > ".format(name, pose_str(joints, here))).strip().lower()
+        if not raw:
+            print("   {} = {}".format(name, pose_str(joints, here)))
+            return here
+        nums = raw.replace(",", " ").split()
+        target = list(here)
+        try:
+            if len(nums) == 1 and nums[0].lstrip("+-").isdigit():
+                step = max(1, abs(int(nums[0])))
+                print("   step = {} deg".format(step))
+                continue
+            if len(nums) == 2:
+                target = [int(float(v)) for v in nums]
+            elif all(c in JOG_KEYS for c in raw):
+                for c in raw:
+                    i, sign = JOG_KEYS[c]
+                    target[i] += sign * step
+            else:
+                print("   unknown command")
+                continue
+        except ValueError:
+            print("   unknown command")
+            continue
+        clipped = [min(max(v, lo), hi) for v, (lo, hi) in zip(target, safe)]
+        if clipped != target:
+            print("   kept inside the measured range: {}".format(pose_str(joints, clipped)))
+        try:
+            move_joints(brick, joints, clipped, JOG_DPS)
+        except Stop as e:
+            print("   {} -- motors stopped, carry on jogging".format(e))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("host")
@@ -121,6 +179,10 @@ def main():
     ap.add_argument("--dps", type=float, default=45, help="joint speed, deg/s")
     ap.add_argument("--skip", nargs="*", type=int, default=[], help="stage numbers to skip")
     ap.add_argument("--gripper-config", default=str(gripper_mod.CONFIG))
+    ap.add_argument("--hand", action="store_true",
+                    help="stage 7: teach by moving the arm by hand (motors limp) instead of jogging")
+    ap.add_argument("--grip-duty", type=int, default=40,
+                    help="gripper motor power %% (lower = gentler grip; see README)")
     ap.add_argument("--stall-s", type=float, default=1.0,
                     help="stall = under a quarter of the expected progress over this many seconds")
     args = ap.parse_args()
@@ -155,7 +217,7 @@ def main():
                 if ok == "y":
                     print("   then re-mark closed in lab/gripper_jog.py first; gripper stages skipped.")
                 else:
-                    grip = gripper_mod.Gripper(brick, path=args.gripper_config)
+                    grip = gripper_mod.Gripper(brick, duty=args.grip_duty, path=args.gripper_config)
                     print("   gripper on {}: closed = 0, open = {:+d}, now at {:+d}".format(
                         grip_port, grip.open_pos, grip.position()))
             record.update({"motors": found, "joints": joints, "gripper": grip_port})
@@ -230,22 +292,10 @@ def main():
                 record["stages"]["together"] = out
 
             # 7. Taught pick and place ---------------------------------------------------
-            if run(7) and ask("\n7) Pick and place, taught by hand."):
+            if run(7) and ask("\n7) Pick and place, taught by jogging the motors."):
                 poses = {}
                 for name in ("PICK", "PLACE"):
-                    brick.coast()
-                    raw = input("   Move the arm by hand to the {} spot and press Enter "
-                                "(or type the two joint angles, e.g. 40 -60): ".format(name)).strip()
-                    if raw:
-                        poses[name] = [int(float(v)) for v in raw.split()[:2]]
-                    else:
-                        pos = brick.positions(joints)
-                        poses[name] = [pos[p] for p in joints]
-                    outside = [p for i, p in enumerate(joints)
-                               if not safe[i][0] - MARGIN <= poses[name][i] <= safe[i][1] + MARGIN]
-                    print("   {} = {}{}".format(name, pose_str(joints, poses[name]),
-                                                "   WARNING: outside the measured range of " + ",".join(outside)
-                                                if outside else ""))
+                    poses[name] = teach(brick, joints, safe, name, args.hand)
                 move_joints(brick, joints, [0, 0], args.dps)
                 print("   back home. Replaying...")
                 steps = []
