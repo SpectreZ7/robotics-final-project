@@ -1,20 +1,23 @@
 """Whole-robot test: both arm joints + the gripper, ending in a taught pick-and-place.
 
     python lab/robot_test.py <brick-addr>
-    python lab/robot_test.py <brick-addr> --dps 30 --skip 3 5
+    python lab/robot_test.py <brick-addr> --dps 30 --skip 5 6
 
 Stages (each waits for Enter, so you can watch; type s to skip a stage):
   1. hardware   two large motors (joints) + the medium motor (gripper), calibration found
   2. home       you put the arm in its home pose; both joint counts := 0
-  3. joints     each joint alone: +15, -15, back to 0
-  4. gripper    open, close, open (uses config/gripper.json from lab/gripper_jog.py)
-  5. together   a few moves with both joints timed to arrive together
-  6. pick+place joints go limp, you move the arm BY HAND to the pick spot and the
+  3. range      each joint, slowly, each way until it stops (or 150 deg), then home.
+                Everything after this stays MARGIN deg inside the measured limits --
+                home can be right at a joint's limit (our elbow is).
+  4. joints     each joint alone: up to +-15, back to 0
+  5. gripper    open, close, open (uses config/gripper.json from lab/gripper_jog.py)
+  6. together   a few moves with both joints timed to arrive together
+  7. pick+place joints go limp, you move the arm BY HAND to the pick spot and the
                 place spot (or type the two angles); the robot replays it:
                 open -> go to pick -> close -> go to place -> open -> home
 
-Any stall stops all motors and ends the test. Ctrl-C brakes everything.
-Results are saved to data/robot_test_<time>.json.
+A stall outside the range stage stops all motors and ends the test, printing the
+motor log. Ctrl-C brakes everything. Results are saved to data/robot_test_<time>.json.
 """
 import argparse
 import json
@@ -28,6 +31,11 @@ from knowthyself import gripper as gripper_mod  # noqa: E402
 from knowthyself.brick_client import Brick  # noqa: E402
 
 LARGE, MEDIUM = "lego-ev3-l-motor", "lego-ev3-m-motor"
+RANGE_DPS = 20      # slow, so reaching a limit is gentle
+RANGE_MAX = 150     # furthest a range sweep goes each way
+BACK_OFF = 5        # after touching a limit, back away this far
+MARGIN = 10         # test moves stay this far inside the measured limits
+STALL_S = 0.5       # set from --stall-s
 
 
 class Stop(Exception):
@@ -38,7 +46,9 @@ class Stop(Exception):
         self.trace = trace or []
 
 
-STALL_S = 0.5  # set from --stall-s
+def ask(prompt):
+    """Wait for Enter. Returns False if the user typed s (skip)."""
+    return input(prompt + " [Enter = go, s = skip] ").strip().lower() != "s"
 
 
 def print_trace(trace, joints):
@@ -55,13 +65,8 @@ def print_trace(trace, joints):
         print("     {:>6.2f}: {}".format(t, "   ".join(cells)))
 
 
-def ask(prompt):
-    """Wait for Enter. Returns False if the user typed s (skip)."""
-    return input(prompt + " [Enter = go, s = skip] ").strip().lower() != "s"
-
-
 def move_joints(brick, joints, targets, dps):
-    """Timed move of both joints to absolute targets (degrees from home)."""
+    """Timed move of both joints to absolute targets (degrees from home). Raises Stop on a stall."""
     start = brick.positions(joints)
     dist = max(abs(targets[i] - start[p]) for i, p in enumerate(joints))
     moving = brick.move_many(dict(zip(joints, targets)), dps)["speeds"]
@@ -75,6 +80,22 @@ def move_joints(brick, joints, targets, dps):
     fin = [w["finished_at"][p] for p in moving if p in w["finished_at"]]
     gap = (max(fin) - min(fin)) if len(fin) > 1 else 0.0  # only joints that actually moved
     return [pos[p] for p in joints], gap
+
+
+def sweep(brick, port, direction):
+    """Move one joint slowly from home towards direction*RANGE_MAX until it stops.
+    Returns (where it stopped, hit a limit?). Ends back at home."""
+    brick.move(port, direction * RANGE_MAX, RANGE_DPS)
+    w = brick.wait([port], timeout=RANGE_MAX / RANGE_DPS + 5, stall_s=STALL_S)
+    hit = brick.positions([port])[port]
+    if w["stalled"]:
+        brick.move(port, -direction * BACK_OFF, RANGE_DPS)
+        brick.wait([port], timeout=5, stall_s=STALL_S)
+    brick.move_to(port, 0, RANGE_DPS)
+    w2 = brick.wait([port], timeout=RANGE_MAX / RANGE_DPS + 5, stall_s=STALL_S)
+    if w2["stalled"]:
+        raise Stop("joint {} could not get back to home after the range sweep".format(port), w2.get("trace"))
+    return hit, bool(w["stalled"])
 
 
 def pose_str(joints, values):
@@ -135,22 +156,47 @@ def main():
             brick.reset(joints)
             print("   home set: both joints = 0")
 
-            # 3. Each joint alone --------------------------------------------------
-            if run(3) and ask("\n3) Each joint alone: +15, -15, back to 0."):
+            # 3. Range ------------------------------------------------------------
+            # safe[i] = (lowest, highest) angle test moves may use for joint i
+            safe = [(-RANGE_MAX + MARGIN, RANGE_MAX - MARGIN)] * 2
+            if run(3) and ask("\n3) Measure each joint's range ({} deg/s, up to {} deg each way)."
+                              " Watch the cables.".format(RANGE_DPS, RANGE_MAX)):
+                ranges = {}
+                safe = []
+                for p in joints:
+                    lo, lo_hit = sweep(brick, p, -1)
+                    hi, hi_hit = sweep(brick, p, +1)
+                    s_lo = lo + MARGIN if lo_hit else lo
+                    s_hi = hi - MARGIN if hi_hit else hi
+                    safe.append((min(s_lo, 0), max(s_hi, 0)))
+                    ranges[p] = {"min": lo, "min_is_limit": lo_hit, "max": hi, "max_is_limit": hi_hit}
+                    print("   {}: {:+d}{} to {:+d}{}  -> test moves use {:+d} .. {:+d}".format(
+                        p, lo, " (limit)" if lo_hit else "", hi, " (limit)" if hi_hit else "",
+                        safe[-1][0], safe[-1][1]))
+                record["stages"]["range"] = ranges
+            else:
+                print("   range not measured: assuming +-{} deg is free on both joints".format(RANGE_MAX - MARGIN))
+            record["safe"] = safe
+
+            def clip(i, v):
+                return int(max(safe[i][0], min(safe[i][1], v)))
+
+            # 4. Each joint alone --------------------------------------------------
+            if run(4) and ask("\n4) Each joint alone: up to +-15 (inside its range), back to 0."):
                 rows = {}
                 for i, p in enumerate(joints):
                     reads = []
-                    for target in (15, -15, 0):
+                    for target in (clip(i, 15), clip(i, -15), 0):
                         t = [0, 0]
                         t[i] = target
                         got, _ = move_joints(brick, joints, t, args.dps)
-                        reads.append(got[i])
+                        reads.append((target, got[i]))
                     rows[p] = reads
-                    print("   {}: +15 -> {:+d}, -15 -> {:+d}, 0 -> {:+d}".format(p, *reads))
+                    print("   {}: ".format(p) + ",  ".join("{:+d} -> {:+d}".format(t, g) for t, g in reads))
                 record["stages"]["joints"] = rows
 
-            # 4. Gripper -------------------------------------------------------------
-            if grip and run(4) and ask("\n4) Gripper: open, close, open."):
+            # 5. Gripper -------------------------------------------------------------
+            if grip and run(5) and ask("\n5) Gripper: open, close, open."):
                 g = [grip.open()["position"]]
                 c = grip.close()
                 g.append(c["position"])
@@ -159,9 +205,10 @@ def main():
                     g[0], g[1], "  (stopped short: something in the jaws?)" if c["gripped"] else "", g[2]))
                 record["stages"]["gripper"] = g
 
-            # 5. Both joints together ----------------------------------------------------
-            if run(5) and ask("\n5) Both joints together (up to 30 deg from home)."):
-                seq = [(20, 0), (20, 30), (-20, 30), (-20, -30), (0, 0)]
+            # 6. Both joints together ----------------------------------------------------
+            if run(6) and ask("\n6) Both joints together (up to 30 deg, inside the ranges)."):
+                a_hi, a_lo, b_hi, b_lo = clip(0, 20), clip(0, -20), clip(1, 30), clip(1, -30)
+                seq = [(a_hi, 0), (a_hi, b_hi), (a_lo, b_hi), (a_lo, b_lo), (0, 0)]
                 out = []
                 for target in seq:
                     got, gap = move_joints(brick, joints, list(target), args.dps)
@@ -171,8 +218,8 @@ def main():
                         pose_str(joints, target), err[0], err[1], gap))
                 record["stages"]["together"] = out
 
-            # 6. Taught pick and place ---------------------------------------------------
-            if run(6) and ask("\n6) Pick and place, taught by hand."):
+            # 7. Taught pick and place ---------------------------------------------------
+            if run(7) and ask("\n7) Pick and place, taught by hand."):
                 poses = {}
                 for name in ("PICK", "PLACE"):
                     brick.coast()
@@ -183,7 +230,11 @@ def main():
                     else:
                         pos = brick.positions(joints)
                         poses[name] = [pos[p] for p in joints]
-                    print("   {} = {}".format(name, pose_str(joints, poses[name])))
+                    outside = [p for i, p in enumerate(joints)
+                               if not safe[i][0] - MARGIN <= poses[name][i] <= safe[i][1] + MARGIN]
+                    print("   {} = {}{}".format(name, pose_str(joints, poses[name]),
+                                                "   WARNING: outside the measured range of " + ",".join(outside)
+                                                if outside else ""))
                 move_joints(brick, joints, [0, 0], args.dps)
                 print("   back home. Replaying...")
                 steps = []
