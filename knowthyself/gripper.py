@@ -14,6 +14,13 @@ from pathlib import Path
 
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "gripper.json"
 GRIP_MARGIN_DEG = 90   # stopping more than this short of closed = something is in the jaws
+KICK_EXTRA = 25        # % extra power for the first moment of a move: the worm gear needs
+                       # more to start than to keep turning (Dec 4: at a low duty it
+                       # sometimes started, sometimes not)
+
+
+def kick_duty(duty):
+    return min(100, duty + KICK_EXTRA)
 
 
 def load(path=CONFIG):
@@ -44,7 +51,7 @@ class Gripper:
         if dist < 5:
             return {"position": pos, "stalled": False, "did_not_move": False}
         r = self.brick.seek(self.port, 1 if target > pos else -1, duty=self.duty,
-                            max_deg=dist, stall_s=0.3, timeout=30)
+                            max_deg=dist, stall_s=0.3, timeout=30, start_duty=kick_duty(self.duty))
         # Too little power to start the worm gear looks like a stall at the start.
         r["did_not_move"] = bool(r["stalled"]) and abs(r["position"] - pos) < 10
         return r

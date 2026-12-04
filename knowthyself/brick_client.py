@@ -66,17 +66,21 @@ class Brick:
         finally:
             self.sock.settimeout(old)
 
-    def seek(self, port, direction, duty=40, max_deg=3600, stall_s=0.3, timeout=30.0):
+    def seek(self, port, direction, duty=40, max_deg=3600, stall_s=0.3, timeout=30.0,
+             start_duty=None):
         """Push one motor at a fixed power (duty %) until it stops moving or turns max_deg.
 
-        Limited power = limited force on whatever stops it. Blocks. Returns
+        Limited power = limited force on whatever stops it. start_duty: more power for
+        the first moment, to get going (needs the Dec 4 14:30 server on the brick; an
+        older server ignores it). Blocks. Returns
         {"position", "stalled", "reason": "stopped moving" | "max" | "timeout", "trace"}.
         """
         old = self.sock.gettimeout()
         self.sock.settimeout(timeout + 10)
         try:
             return self.call("seek", port=port, direction=direction, duty=duty,
-                             max_deg=max_deg, stall_s=stall_s, timeout=timeout)
+                             max_deg=max_deg, stall_s=stall_s, timeout=timeout,
+                             start_duty=start_duty)
         finally:
             self.sock.settimeout(old)
 

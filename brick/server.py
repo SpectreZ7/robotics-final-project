@@ -191,16 +191,26 @@ def wait(ports, timeout, stall_s=STALL_WINDOW_S):
         time.sleep(0.01)
 
 
-def seek(port, direction, duty, max_deg, stall_s, timeout):
+KICK_DEG = 20    # start_duty is used until the motor has turned this far...
+KICK_S = 0.5     # ...or for this long, whichever comes first
+
+
+def seek(port, direction, duty, max_deg, stall_s, timeout, start_duty=None):
     """Push one motor at a FIXED POWER (duty %, not a speed) until it stops moving or
     has turned max_deg. Limited power means limited force on whatever stops it --
-    use this to find end stops and to grip. Returns where it stopped and why."""
+    use this to find end stops and to grip. Returns where it stopped and why.
+
+    start_duty: a short kick of more power to get going (a worm gear needs more to
+    start than to keep turning), then down to duty for the rest."""
     m = motor(port)
     start = m.position
+    sign = 1 if direction > 0 else -1
     duty = max(5, min(100, abs(int(duty))))
+    kick = max(duty, min(100, abs(int(start_duty or duty))))
     commanded[port] = (0, None)
-    m.duty_cycle_sp = duty if direction > 0 else -duty
+    m.duty_cycle_sp = sign * kick
     m.run_direct()
+    kicking = kick > duty
     t0 = time.time()
     hist = []
     trace = []
@@ -208,6 +218,9 @@ def seek(port, direction, duty, max_deg, stall_s, timeout):
         while True:
             t = time.time() - t0
             pos = m.position
+            if kicking and (abs(pos - start) >= KICK_DEG or t >= KICK_S):
+                m.duty_cycle_sp = sign * duty   # going now: drop to the gentle power
+                kicking = False
             hist.append((t, pos))
             while len(hist) > 1 and hist[1][0] <= t - stall_s:
                 hist.pop(0)
@@ -258,7 +271,8 @@ def handle(cmd):
         return wait(ports_arg(cmd), cmd.get("timeout", 10.0), cmd.get("stall_s", STALL_WINDOW_S))
     if op == "seek":
         return seek(cmd["port"], cmd.get("direction", 1), cmd.get("duty", 40),
-                    cmd.get("max_deg", 3600), cmd.get("stall_s", 0.3), cmd.get("timeout", 30.0))
+                    cmd.get("max_deg", 3600), cmd.get("stall_s", 0.3), cmd.get("timeout", 30.0),
+                    cmd.get("start_duty"))
     if op == "stop":
         stop_all("brake")
         return None

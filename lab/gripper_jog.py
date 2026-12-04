@@ -30,7 +30,8 @@ from knowthyself.brick_client import Brick, BrickError  # noqa: E402
 
 def step(brick, m, direction, deg, duty):
     try:
-        r = brick.seek(m, direction, duty=duty, max_deg=deg, stall_s=0.3, timeout=20)
+        r = brick.seek(m, direction, duty=duty, max_deg=deg, stall_s=0.3, timeout=20,
+                       start_duty=gripper.kick_duty(duty))
         return r["position"], r["stalled"]
     except BrickError as e:
         if "unknown op" not in str(e):

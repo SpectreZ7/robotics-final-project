@@ -188,7 +188,7 @@ def main():
     args = ap.parse_args()
     global STALL_S
     STALL_S = args.stall_s
-    record = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "dps": args.dps, "stages": {}}
+    record = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "dps": args.dps, "grip_duty": args.grip_duty, "stages": {}}
 
     def run(n):
         return n not in args.skip

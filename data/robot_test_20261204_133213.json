@@ -1,0 +1,152 @@
+{
+  "time": "2026-12-04 13:27:29",
+  "dps": 45,
+  "stages": {
+    "range": {
+      "D": {
+        "min": -42,
+        "min_is_limit": true,
+        "max": 26,
+        "max_is_limit": true
+      },
+      "C": {
+        "min": -12,
+        "min_is_limit": true,
+        "max": 151,
+        "max_is_limit": false
+      }
+    },
+    "joints": {
+      "D": [
+        [
+          15,
+          15
+        ],
+        [
+          -15,
+          -11
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "C": [
+        [
+          15,
+          16
+        ],
+        [
+          -2,
+          -3
+        ],
+        [
+          0,
+          1
+        ]
+      ]
+    },
+    "gripper": [
+      1113,
+      -2,
+      1115
+    ],
+    "together": [
+      {
+        "target": [
+          16,
+          0
+        ],
+        "got": [
+          16,
+          0
+        ],
+        "gap_s": 0.0
+      },
+      {
+        "target": [
+          16,
+          30
+        ],
+        "got": [
+          14,
+          31
+        ],
+        "gap_s": 0.886
+      },
+      {
+        "target": [
+          -20,
+          30
+        ],
+        "got": [
+          -21,
+          31
+        ],
+        "gap_s": 0.888
+      },
+      {
+        "target": [
+          -20,
+          -2
+        ],
+        "got": [
+          -18,
+          -1
+        ],
+        "gap_s": 0.649
+      },
+      {
+        "target": [
+          0,
+          0
+        ],
+        "got": [
+          0,
+          0
+        ],
+        "gap_s": 0.369
+      }
+    ],
+    "pick_place": {
+      "poses": {
+        "PICK": [
+          6,
+          91
+        ],
+        "PLACE": [
+          -2,
+          22
+        ]
+      },
+      "steps": [
+        "gripper open",
+        "at pick D=+3  C=+91",
+        "gripper closed at -1 (fully closed: empty?)",
+        "at place D=+1  C=+22",
+        "gripper open",
+        "home"
+      ]
+    }
+  },
+  "motors": {
+    "D": "lego-ev3-l-motor",
+    "B": "lego-ev3-m-motor",
+    "C": "lego-ev3-l-motor"
+  },
+  "joints": [
+    "D",
+    "C"
+  ],
+  "gripper": "B",
+  "safe": [
+    [
+      -32,
+      16
+    ],
+    [
+      -2,
+      151
+    ]
+  ]
+}
