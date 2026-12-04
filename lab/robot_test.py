@@ -31,7 +31,9 @@ from knowthyself import gripper as gripper_mod  # noqa: E402
 from knowthyself.brick_client import Brick  # noqa: E402
 
 LARGE, MEDIUM = "lego-ev3-l-motor", "lego-ev3-m-motor"
-RANGE_DPS = 20      # slow, so reaching a limit is gentle
+RANGE_DPS = 30      # slow, so reaching a limit is gentle (slower = worse stick-slip)
+RANGE_STALL_S = 1.0  # the arm drags on the table and moves in stops and starts at low
+                     # speed (stick-slip); judge progress over a whole second here
 RANGE_MAX = 150     # furthest a range sweep goes each way
 BACK_OFF = 5        # after touching a limit, back away this far
 MARGIN = 10         # test moves stay this far inside the measured limits
@@ -56,6 +58,7 @@ def print_trace(trace, joints):
     rows = {}
     for t, p, pos, state in trace:
         rows.setdefault(t, {})[p] = (pos, state)
+    joints = [p for p in joints if any(p in r for r in rows.values())]  # only joints in the log
     print("   motor log before the stop (time s: " + ", ".join(joints) + "):")
     for t in sorted(rows)[-25:]:
         cells = []
@@ -86,13 +89,13 @@ def sweep(brick, port, direction):
     """Move one joint slowly from home towards direction*RANGE_MAX until it stops.
     Returns (where it stopped, hit a limit?). Ends back at home."""
     brick.move(port, direction * RANGE_MAX, RANGE_DPS)
-    w = brick.wait([port], timeout=RANGE_MAX / RANGE_DPS + 5, stall_s=STALL_S)
+    w = brick.wait([port], timeout=RANGE_MAX / RANGE_DPS + 5, stall_s=RANGE_STALL_S)
     hit = brick.positions([port])[port]
     if w["stalled"]:
         brick.move(port, -direction * BACK_OFF, RANGE_DPS)
-        brick.wait([port], timeout=5, stall_s=STALL_S)
+        brick.wait([port], timeout=5, stall_s=RANGE_STALL_S)
     brick.move_to(port, 0, RANGE_DPS)
-    w2 = brick.wait([port], timeout=RANGE_MAX / RANGE_DPS + 5, stall_s=STALL_S)
+    w2 = brick.wait([port], timeout=RANGE_MAX / RANGE_DPS + 5, stall_s=RANGE_STALL_S)
     if w2["stalled"]:
         raise Stop("joint {} could not get back to home after the range sweep".format(port), w2.get("trace"))
     return hit, bool(w["stalled"])
