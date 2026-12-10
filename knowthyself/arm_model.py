@@ -16,6 +16,17 @@ Glue between the real robot and selfmodel.py's body description:
             table-plane and arm-plane homographies (exact for a pinhole camera: a ray's
             x, y are linear in height).
 
+SLOP (Dec 4 data, analysed Dec 10): the links are NOT where the encoders say. With the
+camera's view of the links, each joint sat up to ~18 deg (shoulder) / ~20 deg (elbow) away
+from its encoder reading, depending on which way it last moved, and link 1 swung 17 deg
+while only the ELBOW motor moved. Meanwhile marker 11 lay on a circle around the shoulder
+to 0.2 cm and the tip on a circle around the elbow to 0.3 cm: the links are rigid, the
+drive between motor and link has a dead band. Hence:
+  - learn_seen: geometry (shoulder, link lengths, marker 11's place) from the camera alone,
+    by circle fits; the encoders only give the joint offsets and the measured slop.
+  - seen_angles / grab_seen: where the links and the grab point ARE, from markers only.
+  - correction: encoder targets computed from the seen link angles, not the encoder ones.
+
 Encoder readings stay in motor DEGREES outside this module; selfmodel wants radians.
 Column order for selfmodel's Layout: 0 = tool (gripper), 1 = shoulder, 2 = elbow.
 """
@@ -32,7 +43,7 @@ from . import vision
 
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "arm_model.json"
 DEG = math.pi / 180
-TIP, ELBOW, LINK1 = 10, 11, 12
+TIP, ELBOW = 10, 11       # (12 was on link 1 until Dec 10; now the destination marker)
 
 
 # ----------------------------------------------------------------------------
@@ -174,14 +185,56 @@ class Arm:
         best = min(ok, key=lambda c: np.abs(np.asarray(c) - cur).sum())
         return [float(best[0]), float(best[1])], ""
 
-    def grab_from_markers(self, enc_deg, m11_cm, tip_cm):
-        """Where the grab point IS: the elbow joint from the SEEN marker 11 (plus its known
-        offset on link 1), link 2's direction from the joint to the SEEN tip marker."""
-        p = self.points(enc_deg)
-        joint = np.asarray(m11_cm, float) + (p["joint"] - p["m11"])
+    def seen_angles(self, m11_cm, tip_cm):
+        """Where the links ARE, from the camera only (no encoders): absolute directions
+        (rad) of link 1 and of the elbow->tip line, and the elbow joint (cm).
+        Link 1's direction comes from marker 11 seen around the (fixed) shoulder."""
+        b = self.body
+        m = np.asarray(m11_cm, float)
+        a1 = math.atan2(m[1] - b.y0, m[0] - b.x0) - self.m11[1]
+        joint = np.array([b.x0 + b.L1 * math.cos(a1), b.y0 + b.L1 * math.sin(a1)])
         t = np.asarray(tip_cm, float)
         a2 = math.atan2(t[1] - joint[1], t[0] - joint[0])
+        return a1, a2, joint
+
+    def grab_seen(self, m11_cm, tip_cm):
+        """Where the grab point IS, from the camera only."""
+        _, a2, joint = self.seen_angles(m11_cm, tip_cm)
         return joint + rot(a2) @ self.tool_uv   # tool_uv is in the joint->tip-marker frame
+
+    # old name, kept for other scripts
+    def grab_from_markers(self, enc_deg, m11_cm, tip_cm):
+        return self.grab_seen(m11_cm, tip_cm)
+
+    def teach_tool_seen(self, m11_cm, tip_cm, object_cm, max_off_cm=12.0):
+        """teach_tool, but with link 2's place taken from the camera, not the encoders."""
+        _, a2, joint = self.seen_angles(m11_cm, tip_cm)
+        uv = rot(-a2) @ (np.asarray(object_cm, float) - joint)
+        off = float(np.hypot(uv[0] - self.body.L2, uv[1]))
+        if off > max_off_cm:
+            raise ValueError("the object is {:.0f} cm from the tip marker: it cannot be between the "
+                             "jaws (or the learned body is wrong)".format(off))
+        self.tool_uv = uv
+        return uv
+
+    def correction(self, enc_deg, m11_cm, tip_cm, aim_cm, ranges_deg):
+        """Encoder targets that should put the grab point on aim_cm, given where the
+        camera SEES the links now (the encoders can be ~10 deg out, see SLOP above).
+
+        Returns (targets, slip_deg, why): slip_deg = (seen - encoder model) per joint, deg.
+        Assumes the links stay as far off their encoders as they are now; move_link adds
+        the dead band when a joint has to turn back."""
+        sol, why = self.reach(aim_cm, ranges_deg, enc_deg)
+        if sol is None:
+            return None, None, why
+        A1, A2 = (float(v[0]) for v in self.angles(sol))         # wanted link angles
+        M1, M2 = (float(v[0]) for v in self.angles(enc_deg))     # encoder model, now
+        a1, a2, _ = self.seen_angles(m11_cm, tip_cm)              # camera, now
+        d1 = sm._wrap(a1 - M1)
+        d2 = sm._wrap((a2 - a1) - (M2 - M1))                      # elbow's own angle
+        b, L = self.body, self.layout
+        tgt = [sol[0] - d1 / (L.s1 * b.g1) / DEG, sol[1] - d2 / (L.s2 * b.g2) / DEG]
+        return tgt, [math.degrees(d1), math.degrees(d2)], ""
 
     # saving -------------------------------------------------------------------
     def save(self, path=CONFIG):
@@ -263,3 +316,71 @@ def learn(enc_deg, m11_cm, tip_cm, joints, n_starts=12, rng=0):
     per_pose = [[float(err[i]) if me[i] else None, float(err[n + i]) if mt[i] else None] for i in range(n)]
     return Arm(body, s1, s2, joints, m11=[r11, sm._wrap(b11)],
                info={"rms_cm": rms, "poses": n, "seen": n_obs, "per_pose_cm": per_pose})
+
+
+def _circle(pts):
+    """Least-squares circle through points (N,2) -> centre, radius."""
+    pts = np.asarray(pts, float)
+    A = np.c_[2 * pts, np.ones(len(pts))]
+    c = np.linalg.lstsq(A, (pts ** 2).sum(1), rcond=None)[0]
+    return c[:2], math.sqrt(max(c[2] + c[0] ** 2 + c[1] ** 2, 0.0))
+
+
+def _circmean(a):
+    return math.atan2(np.sin(a).mean(), np.cos(a).mean())
+
+
+def learn_seen(enc_deg, m11_cm, tip_cm, joints):
+    """Fit the body from what the CAMERA sees, so slop between motor and link cannot bend it.
+
+    1. Marker 11 is on link 1: it moves on a circle around the shoulder -> shoulder, r11.
+    2. Seen from link 1 (axes turning with marker 11), the tip marker moves on a circle
+       around the elbow joint -> joint's place on link 1 (L1, marker 11's angle off it), L2.
+    3. Only now the encoders: motor directions and joint offsets (circular means), and the
+       SLOP: how far each link's seen angle wanders from its encoder reading.
+    Needs poses where both markers are seen, over a good spread of both joints."""
+    enc = np.asarray(enc_deg, float)
+    e, t = np.asarray(m11_cm, float), np.asarray(tip_cm, float)
+    ok = ~(np.isnan(e).any(1) | np.isnan(t).any(1))
+    if ok.sum() < 6:
+        raise ValueError("need both arm markers in at least 6 poses, have {}".format(int(ok.sum())))
+    enc, e, t = enc[ok], e[ok], t[ok]
+    C, R = _circle(e)
+    am = np.arctan2(e[:, 1] - C[1], e[:, 0] - C[0])
+    if np.ptp(np.unwrap(am)) < math.radians(30):
+        raise ValueError("link 1 turned only {:.0f} deg over the poses: too little to find the shoulder".format(
+            math.degrees(np.ptp(np.unwrap(am)))))
+    rel = t - C
+    c, s = np.cos(-am), np.sin(-am)
+    loc = np.c_[c * rel[:, 0] - s * rel[:, 1], s * rel[:, 0] + c * rel[:, 1]]
+    J, L2 = _circle(loc)
+    L1, b11 = float(np.hypot(*J)), -math.atan2(J[1], J[0])
+    geo = np.r_[np.hypot(*(e - C).T) - R, np.hypot(*(loc - J).T) - L2]
+    a1 = am - b11
+    joint = C + L1 * np.c_[np.cos(a1), np.sin(a1)]
+    q2 = np.arctan2(t[:, 1] - joint[:, 1], t[:, 0] - joint[:, 0]) - a1   # elbow's own angle
+    E = enc * DEG
+
+    def fit_joint(seen, E_j):
+        best = None
+        for sgn in (1, -1):
+            phi = _circmean(seen - sgn * E_j)
+            off = (seen - sgn * E_j - phi + np.pi) % (2 * np.pi) - np.pi
+            if best is None or np.abs(off).mean() < np.abs(best[2]).mean():
+                best = (sgn, phi, off)
+        return best
+    s1, phi1, off1 = fit_joint(a1, E[:, 0])
+    s2, phi2, off2 = fit_joint(q2, E[:, 1])
+    off_deg = np.degrees(np.c_[off1, off2])
+    slop = [float(np.percentile(off_deg[:, j], 90) - np.percentile(off_deg[:, j], 10)) for j in range(2)]
+    body = sm.Body(x0=float(C[0]), y0=float(C[1]), L1=L1, L2=float(L2), phi1=sm._wrap(phi1), phi2=sm._wrap(phi2))
+    arm = Arm(body, int(s1), int(s2), joints, m11=[R, sm._wrap(b11)])
+    # how far the ENCODER model is off at each pose (what open-loop moves will suffer)
+    n = len(enc)
+    pm11 = np.array([arm.points(x)["m11"] for x in enc])
+    ptip = np.array([arm.points(x)["tip"] for x in enc])
+    err = np.c_[np.hypot(*(pm11 - e).T), np.hypot(*(ptip - t).T)]
+    arm.info = {"method": "camera", "geometry_rms_cm": float(np.sqrt((geo ** 2).mean())),
+                "rms_cm": float(np.sqrt((err ** 2).mean())), "poses": n, "seen": 2 * n,
+                "per_pose_cm": err.tolist(), "slop_deg": slop, "slip_deg": off_deg.tolist()}
+    return arm
