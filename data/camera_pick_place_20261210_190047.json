@@ -1,0 +1,30 @@
+{
+ "time": "2026-12-10 19:00:47",
+ "args": {
+  "host": "fe80::2016:53ff:fe4a:801d%12",
+  "port": 5000,
+  "camera": 0,
+  "joints": [
+   "D",
+   "B"
+  ],
+  "shoulder": [
+   -81.0,
+   55.0
+  ],
+  "elbow": [
+   0.0,
+   150.0
+  ],
+  "object": 30,
+  "dest": 31,
+  "object_height": 13.0,
+  "dps": 30,
+  "grip_duty": 50,
+  "relearn": false,
+  "reteach": false,
+  "slop_comp": 0.0
+ },
+ "runs": [],
+ "stopped": "object marker 30 not seen"
+}

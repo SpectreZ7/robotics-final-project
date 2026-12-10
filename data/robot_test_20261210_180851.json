@@ -1,0 +1,17 @@
+{
+  "time": "2026-12-10 18:08:33",
+  "dps": 45,
+  "grip_duty": 40,
+  "stages": {},
+  "motors": {
+    "B": "lego-ev3-l-motor",
+    "D": "lego-ev3-l-motor",
+    "C": "lego-ev3-m-motor"
+  },
+  "joints": [
+    "D",
+    "B"
+  ],
+  "gripper": "C",
+  "stopped": "ctrl-c"
+}

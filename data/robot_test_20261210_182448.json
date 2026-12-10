@@ -1,0 +1,134 @@
+{
+  "time": "2026-12-10 18:23:12",
+  "dps": 45,
+  "grip_duty": 40,
+  "stages": {
+    "range": {
+      "D": {
+        "min": -8,
+        "min_is_limit": true,
+        "max": 76,
+        "max_is_limit": true
+      },
+      "B": {
+        "min": -7,
+        "min_is_limit": true,
+        "max": 151,
+        "max_is_limit": false
+      }
+    },
+    "joints": {
+      "D": [
+        [
+          15,
+          15
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "B": [
+        [
+          15,
+          16
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    },
+    "gripper": [
+      1483,
+      -4,
+      1483
+    ],
+    "together": [
+      {
+        "target": [
+          20,
+          0
+        ],
+        "got": [
+          21,
+          0
+        ],
+        "gap_s": 0.0
+      },
+      {
+        "target": [
+          20,
+          30
+        ],
+        "got": [
+          19,
+          31
+        ],
+        "gap_s": 0.0
+      },
+      {
+        "target": [
+          0,
+          30
+        ],
+        "got": [
+          0,
+          30
+        ],
+        "gap_s": 0.732
+      },
+      {
+        "target": [
+          0,
+          0
+        ],
+        "got": [
+          0,
+          -1
+        ],
+        "gap_s": 0.221
+      },
+      {
+        "target": [
+          0,
+          0
+        ],
+        "got": [
+          0,
+          0
+        ],
+        "gap_s": 0.0
+      }
+    ]
+  },
+  "motors": {
+    "B": "lego-ev3-l-motor",
+    "D": "lego-ev3-l-motor",
+    "C": "lego-ev3-m-motor"
+  },
+  "joints": [
+    "D",
+    "B"
+  ],
+  "gripper": "C",
+  "safe": [
+    [
+      0,
+      66
+    ],
+    [
+      0,
+      151
+    ]
+  ],
+  "stopped": "ctrl-c"
+}
