@@ -1,0 +1,134 @@
+[0.000000] (-) TimerEvent: {}
+[0.000219] (ev3_arm_description) JobQueued: {'identifier': 'ev3_arm_description', 'dependencies': OrderedDict()}
+[0.000257] (ev3_arm_tools) JobQueued: {'identifier': 'ev3_arm_tools', 'dependencies': OrderedDict()}
+[0.000282] (ev3_arm_moveit_config) JobQueued: {'identifier': 'ev3_arm_moveit_config', 'dependencies': OrderedDict([('ev3_arm_description', '/home/ubuntu/project/ros2_ws/install/ev3_arm_description')])}
+[0.000309] (ev3_arm_description) JobStarted: {'identifier': 'ev3_arm_description'}
+[0.003857] (ev3_arm_tools) JobStarted: {'identifier': 'ev3_arm_tools'}
+[0.008945] (ev3_arm_description) JobProgress: {'identifier': 'ev3_arm_description', 'progress': 'cmake'}
+[0.009868] (ev3_arm_description) JobProgress: {'identifier': 'ev3_arm_description', 'progress': 'build'}
+[0.010729] (ev3_arm_description) Command: {'cmd': ['/usr/bin/cmake', '--build', '/home/ubuntu/project/ros2_ws/build/ev3_arm_description', '--', '-j8', '-l8'], 'cwd': '/home/ubuntu/project/ros2_ws/build/ev3_arm_description', 'env': OrderedDict([('USER', 'ubuntu'), ('HOSTNAME', '9d1546bde768'), ('SHLVL', '0'), ('LD_LIBRARY_PATH', '/opt/ros/humble/opt/rviz_ogre_vendor/lib:/opt/ros/humble/lib/aarch64-linux-gnu:/opt/ros/humble/lib'), ('HOME', '/home/ubuntu'), ('OLDPWD', '/'), ('ROS_PYTHON_VERSION', '3'), ('GTK_MODULES', 'appmenu-gtk-module'), ('LC_CTYPE', 'C.UTF-8'), ('UBUNTU_MENUPROXY', '1'), ('ROS_DISTRO', 'humble'), ('_', '/usr/bin/colcon'), ('ROS_VERSION', '2'), ('ROS_LOCALHOST_ONLY', '0'), ('PATH', '/opt/ros/humble/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin'), ('AMENT_PREFIX_PATH', '/opt/ros/humble'), ('PASSWD', 'ubuntu'), ('PWD', '/home/ubuntu/project/ros2_ws/build/ev3_arm_description'), ('XDG_DATA_DIRS', '/usr/share/gnome:/home/ubuntu/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/var/lib/snapd/desktop'), ('PASSWORD', 'ubuntu'), ('PYTHONPATH', '/opt/ros/humble/lib/python3.10/site-packages:/opt/ros/humble/local/lib/python3.10/dist-packages'), ('COLCON', '1'), ('CMAKE_PREFIX_PATH', '/opt/ros/humble')]), 'shell': False}
+[0.100246] (-) TimerEvent: {}
+[0.190133] (ev3_arm_description) CommandEnded: {'returncode': 0}
+[0.190980] (ev3_arm_description) JobProgress: {'identifier': 'ev3_arm_description', 'progress': 'install'}
+[0.197017] (ev3_arm_description) Command: {'cmd': ['/usr/bin/cmake', '--install', '/home/ubuntu/project/ros2_ws/build/ev3_arm_description'], 'cwd': '/home/ubuntu/project/ros2_ws/build/ev3_arm_description', 'env': OrderedDict([('USER', 'ubuntu'), ('HOSTNAME', '9d1546bde768'), ('SHLVL', '0'), ('LD_LIBRARY_PATH', '/opt/ros/humble/opt/rviz_ogre_vendor/lib:/opt/ros/humble/lib/aarch64-linux-gnu:/opt/ros/humble/lib'), ('HOME', '/home/ubuntu'), ('OLDPWD', '/'), ('ROS_PYTHON_VERSION', '3'), ('GTK_MODULES', 'appmenu-gtk-module'), ('LC_CTYPE', 'C.UTF-8'), ('UBUNTU_MENUPROXY', '1'), ('ROS_DISTRO', 'humble'), ('_', '/usr/bin/colcon'), ('ROS_VERSION', '2'), ('ROS_LOCALHOST_ONLY', '0'), ('PATH', '/opt/ros/humble/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin'), ('AMENT_PREFIX_PATH', '/opt/ros/humble'), ('PASSWD', 'ubuntu'), ('PWD', '/home/ubuntu/project/ros2_ws/build/ev3_arm_description'), ('XDG_DATA_DIRS', '/usr/share/gnome:/home/ubuntu/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/var/lib/snapd/desktop'), ('PASSWORD', 'ubuntu'), ('PYTHONPATH', '/opt/ros/humble/lib/python3.10/site-packages:/opt/ros/humble/local/lib/python3.10/dist-packages'), ('COLCON', '1'), ('CMAKE_PREFIX_PATH', '/opt/ros/humble')]), 'shell': False}
+[0.200485] (-) TimerEvent: {}
+[0.202755] (ev3_arm_description) StdoutLine: {'line': b'-- Install configuration: ""\n'}
+[0.203477] (ev3_arm_description) StdoutLine: {'line': b'-- Execute custom install script\n'}
+[0.204074] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/urdf/ev3_arm.urdf.xacro\n'}
+[0.204412] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/launch/display.launch.py\n'}
+[0.204742] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/rviz/display.rviz\n'}
+[0.205044] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/config/obstacles.yaml\n'}
+[0.205279] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ament_index/resource_index/package_run_dependencies/ev3_arm_description\n'}
+[0.205487] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ament_index/resource_index/parent_prefix_path/ev3_arm_description\n'}
+[0.205759] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/environment/ament_prefix_path.sh\n'}
+[0.206841] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/environment/ament_prefix_path.dsv\n'}
+[0.206919] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/environment/path.sh\n'}
+[0.207113] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/environment/path.dsv\n'}
+[0.207191] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/local_setup.bash\n'}
+[0.207259] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/local_setup.sh\n'}
+[0.207338] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/local_setup.zsh\n'}
+[0.207398] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/local_setup.dsv\n'}
+[0.207458] (ev3_arm_description) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/package.dsv\n'}
+[0.213586] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ament_index/resource_index/packages/ev3_arm_description\n'}
+[0.213686] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/cmake/ev3_arm_descriptionConfig.cmake\n'}
+[0.215200] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/cmake/ev3_arm_descriptionConfig-version.cmake\n'}
+[0.215471] (ev3_arm_description) StdoutLine: {'line': b'-- Up-to-date symlink: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/package.xml\n'}
+[0.215682] (ev3_arm_description) CommandEnded: {'returncode': 0}
+[0.230754] (ev3_arm_description) JobEnded: {'identifier': 'ev3_arm_description', 'rc': 0}
+[0.231992] (ev3_arm_moveit_config) JobStarted: {'identifier': 'ev3_arm_moveit_config'}
+[0.236701] (ev3_arm_moveit_config) JobProgress: {'identifier': 'ev3_arm_moveit_config', 'progress': 'cmake'}
+[0.238063] (ev3_arm_moveit_config) Command: {'cmd': ['/usr/bin/cmake', '/home/ubuntu/project/ros2_ws/src/ev3_arm_moveit_config', '-DAMENT_CMAKE_SYMLINK_INSTALL=1', '-DCMAKE_INSTALL_PREFIX=/home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config'], 'cwd': '/home/ubuntu/project/ros2_ws/build/ev3_arm_moveit_config', 'env': OrderedDict([('USER', 'ubuntu'), ('HOSTNAME', '9d1546bde768'), ('SHLVL', '0'), ('LD_LIBRARY_PATH', '/opt/ros/humble/opt/rviz_ogre_vendor/lib:/opt/ros/humble/lib/aarch64-linux-gnu:/opt/ros/humble/lib'), ('HOME', '/home/ubuntu'), ('OLDPWD', '/'), ('ROS_PYTHON_VERSION', '3'), ('GTK_MODULES', 'appmenu-gtk-module'), ('LC_CTYPE', 'C.UTF-8'), ('UBUNTU_MENUPROXY', '1'), ('ROS_DISTRO', 'humble'), ('_', '/usr/bin/colcon'), ('ROS_VERSION', '2'), ('ROS_LOCALHOST_ONLY', '0'), ('PATH', '/opt/ros/humble/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin'), ('AMENT_PREFIX_PATH', '/home/ubuntu/project/ros2_ws/install/ev3_arm_description:/opt/ros/humble'), ('PASSWD', 'ubuntu'), ('PWD', '/home/ubuntu/project/ros2_ws/build/ev3_arm_moveit_config'), ('XDG_DATA_DIRS', '/usr/share/gnome:/home/ubuntu/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/var/lib/snapd/desktop'), ('PASSWORD', 'ubuntu'), ('PYTHONPATH', '/opt/ros/humble/lib/python3.10/site-packages:/opt/ros/humble/local/lib/python3.10/dist-packages'), ('COLCON', '1'), ('CMAKE_PREFIX_PATH', '/home/ubuntu/project/ros2_ws/install/ev3_arm_description:/opt/ros/humble')]), 'shell': False}
+[0.299827] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- The C compiler identification is GNU 11.4.0\n'}
+[0.300642] (-) TimerEvent: {}
+[0.361573] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- The CXX compiler identification is GNU 11.4.0\n'}
+[0.369437] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Detecting C compiler ABI info\n'}
+[0.402228] (-) TimerEvent: {}
+[0.443699] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Detecting C compiler ABI info - done\n'}
+[0.452774] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Check for working C compiler: /usr/bin/cc - skipped\n'}
+[0.452961] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Detecting C compile features\n'}
+[0.453636] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Detecting C compile features - done\n'}
+[0.458833] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Detecting CXX compiler ABI info\n'}
+[0.502515] (-) TimerEvent: {}
+[0.574874] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Detecting CXX compiler ABI info - done\n'}
+[0.586727] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Check for working CXX compiler: /usr/bin/c++ - skipped\n'}
+[0.587510] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Detecting CXX compile features\n'}
+[0.588447] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Detecting CXX compile features - done\n'}
+[0.596553] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Found ament_cmake: 1.3.15 (/opt/ros/humble/share/ament_cmake/cmake)\n'}
+[0.602698] (-) TimerEvent: {}
+[0.703169] (-) TimerEvent: {}
+[0.804078] (-) TimerEvent: {}
+[0.810023] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Found Python3: /usr/bin/python3 (found version "3.10.12") found components: Interpreter \n'}
+[0.860226] (ev3_arm_tools) Command: {'cmd': ['/usr/bin/python3', '-W', 'ignore:setup.py install is deprecated', '-W', 'ignore:easy_install command is deprecated', 'setup.py', 'develop', '--editable', '--build-directory', '/home/ubuntu/project/ros2_ws/build/ev3_arm_tools/build', '--no-deps', 'symlink_data'], 'cwd': '/home/ubuntu/project/ros2_ws/build/ev3_arm_tools', 'env': OrderedDict([('USER', 'ubuntu'), ('HOSTNAME', '9d1546bde768'), ('SHLVL', '0'), ('LD_LIBRARY_PATH', '/opt/ros/humble/opt/rviz_ogre_vendor/lib:/opt/ros/humble/lib/aarch64-linux-gnu:/opt/ros/humble/lib'), ('HOME', '/home/ubuntu'), ('OLDPWD', '/'), ('ROS_PYTHON_VERSION', '3'), ('GTK_MODULES', 'appmenu-gtk-module'), ('LC_CTYPE', 'C.UTF-8'), ('UBUNTU_MENUPROXY', '1'), ('ROS_DISTRO', 'humble'), ('_', '/usr/bin/colcon'), ('ROS_VERSION', '2'), ('ROS_LOCALHOST_ONLY', '0'), ('PATH', '/opt/ros/humble/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin'), ('AMENT_PREFIX_PATH', '/opt/ros/humble'), ('PASSWD', 'ubuntu'), ('PWD', '/home/ubuntu/project/ros2_ws/build/ev3_arm_tools'), ('XDG_DATA_DIRS', '/usr/share/gnome:/home/ubuntu/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/var/lib/snapd/desktop'), ('PASSWORD', 'ubuntu'), ('PYTHONPATH', '/home/ubuntu/project/ros2_ws/build/ev3_arm_tools/prefix_override:/usr/lib/python3/dist-packages/colcon_core/task/python/colcon_distutils_commands:/home/ubuntu/project/ros2_ws/install/ev3_arm_tools/lib/python3.10/site-packages:/opt/ros/humble/lib/python3.10/site-packages:/opt/ros/humble/local/lib/python3.10/dist-packages'), ('COLCON', '1')]), 'shell': False}
+[0.870223] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Override CMake install command with custom implementation using symlinks instead of copying resources\n'}
+[0.904810] (-) TimerEvent: {}
+[0.972735] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Configuring done\n'}
+[0.986255] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Generating done\n'}
+[0.993216] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Build files have been written to: /home/ubuntu/project/ros2_ws/build/ev3_arm_moveit_config\n'}
+[0.998081] (ev3_arm_moveit_config) CommandEnded: {'returncode': 0}
+[0.998731] (ev3_arm_moveit_config) JobProgress: {'identifier': 'ev3_arm_moveit_config', 'progress': 'build'}
+[0.998799] (ev3_arm_moveit_config) Command: {'cmd': ['/usr/bin/cmake', '--build', '/home/ubuntu/project/ros2_ws/build/ev3_arm_moveit_config', '--', '-j8', '-l8'], 'cwd': '/home/ubuntu/project/ros2_ws/build/ev3_arm_moveit_config', 'env': OrderedDict([('USER', 'ubuntu'), ('HOSTNAME', '9d1546bde768'), ('SHLVL', '0'), ('LD_LIBRARY_PATH', '/opt/ros/humble/opt/rviz_ogre_vendor/lib:/opt/ros/humble/lib/aarch64-linux-gnu:/opt/ros/humble/lib'), ('HOME', '/home/ubuntu'), ('OLDPWD', '/'), ('ROS_PYTHON_VERSION', '3'), ('GTK_MODULES', 'appmenu-gtk-module'), ('LC_CTYPE', 'C.UTF-8'), ('UBUNTU_MENUPROXY', '1'), ('ROS_DISTRO', 'humble'), ('_', '/usr/bin/colcon'), ('ROS_VERSION', '2'), ('ROS_LOCALHOST_ONLY', '0'), ('PATH', '/opt/ros/humble/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin'), ('AMENT_PREFIX_PATH', '/home/ubuntu/project/ros2_ws/install/ev3_arm_description:/opt/ros/humble'), ('PASSWD', 'ubuntu'), ('PWD', '/home/ubuntu/project/ros2_ws/build/ev3_arm_moveit_config'), ('XDG_DATA_DIRS', '/usr/share/gnome:/home/ubuntu/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/var/lib/snapd/desktop'), ('PASSWORD', 'ubuntu'), ('PYTHONPATH', '/opt/ros/humble/lib/python3.10/site-packages:/opt/ros/humble/local/lib/python3.10/dist-packages'), ('COLCON', '1'), ('CMAKE_PREFIX_PATH', '/home/ubuntu/project/ros2_ws/install/ev3_arm_description:/opt/ros/humble')]), 'shell': False}
+[1.004955] (-) TimerEvent: {}
+[1.033148] (ev3_arm_moveit_config) CommandEnded: {'returncode': 0}
+[1.035500] (ev3_arm_moveit_config) JobProgress: {'identifier': 'ev3_arm_moveit_config', 'progress': 'install'}
+[1.035582] (ev3_arm_moveit_config) Command: {'cmd': ['/usr/bin/cmake', '--install', '/home/ubuntu/project/ros2_ws/build/ev3_arm_moveit_config'], 'cwd': '/home/ubuntu/project/ros2_ws/build/ev3_arm_moveit_config', 'env': OrderedDict([('USER', 'ubuntu'), ('HOSTNAME', '9d1546bde768'), ('SHLVL', '0'), ('LD_LIBRARY_PATH', '/opt/ros/humble/opt/rviz_ogre_vendor/lib:/opt/ros/humble/lib/aarch64-linux-gnu:/opt/ros/humble/lib'), ('HOME', '/home/ubuntu'), ('OLDPWD', '/'), ('ROS_PYTHON_VERSION', '3'), ('GTK_MODULES', 'appmenu-gtk-module'), ('LC_CTYPE', 'C.UTF-8'), ('UBUNTU_MENUPROXY', '1'), ('ROS_DISTRO', 'humble'), ('_', '/usr/bin/colcon'), ('ROS_VERSION', '2'), ('ROS_LOCALHOST_ONLY', '0'), ('PATH', '/opt/ros/humble/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin'), ('AMENT_PREFIX_PATH', '/home/ubuntu/project/ros2_ws/install/ev3_arm_description:/opt/ros/humble'), ('PASSWD', 'ubuntu'), ('PWD', '/home/ubuntu/project/ros2_ws/build/ev3_arm_moveit_config'), ('XDG_DATA_DIRS', '/usr/share/gnome:/home/ubuntu/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share:/var/lib/snapd/desktop'), ('PASSWORD', 'ubuntu'), ('PYTHONPATH', '/opt/ros/humble/lib/python3.10/site-packages:/opt/ros/humble/local/lib/python3.10/dist-packages'), ('COLCON', '1'), ('CMAKE_PREFIX_PATH', '/home/ubuntu/project/ros2_ws/install/ev3_arm_description:/opt/ros/humble')]), 'shell': False}
+[1.044764] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Install configuration: ""\n'}
+[1.045684] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Execute custom install script\n'}
+[1.047980] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ament_index/resource_index/package_run_dependencies/ev3_arm_moveit_config\n'}
+[1.058566] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ament_index/resource_index/parent_prefix_path/ev3_arm_moveit_config\n'}
+[1.068864] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/environment/ament_prefix_path.sh\n'}
+[1.077555] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/environment/ament_prefix_path.dsv\n'}
+[1.087916] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/environment/path.sh\n'}
+[1.097134] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/environment/path.dsv\n'}
+[1.105916] (-) TimerEvent: {}
+[1.106933] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/local_setup.bash\n'}
+[1.115726] (ev3_arm_tools) StdoutLine: {'line': b'running develop\n'}
+[1.117177] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/local_setup.sh\n'}
+[1.127159] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/local_setup.zsh\n'}
+[1.137356] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/local_setup.dsv\n'}
+[1.147098] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/package.dsv\n'}
+[1.168380] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ament_index/resource_index/packages/ev3_arm_moveit_config\n'}
+[1.179291] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/cmake/ev3_arm_moveit_configConfig.cmake\n'}
+[1.194324] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/cmake/ev3_arm_moveit_configConfig-version.cmake\n'}
+[1.206622] (-) TimerEvent: {}
+[1.209188] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/package.xml\n'}
+[1.228116] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/launch/demo.launch.py\n'}
+[1.239782] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/launch/move_group.launch.py\n'}
+[1.250874] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/launch/moveit_rviz.launch.py\n'}
+[1.261601] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/launch/rsp.launch.py\n'}
+[1.271502] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/launch/setup_assistant.launch.py\n'}
+[1.283292] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/launch/spawn_controllers.launch.py\n'}
+[1.294006] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/launch/static_virtual_joint_tfs.launch.py\n'}
+[1.303633] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/launch/warehouse_db.launch.py\n'}
+[1.306742] (-) TimerEvent: {}
+[1.314121] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/ev3_arm.ros2_control.xacro\n'}
+[1.323423] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/ev3_arm.srdf\n'}
+[1.332613] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/ev3_arm.urdf.xacro\n'}
+[1.339885] (ev3_arm_tools) StdoutLine: {'line': b'running egg_info\n'}
+[1.341328] (ev3_arm_tools) StdoutLine: {'line': b'writing ev3_arm_tools.egg-info/PKG-INFO\n'}
+[1.341850] (ev3_arm_tools) StdoutLine: {'line': b'writing dependency_links to ev3_arm_tools.egg-info/dependency_links.txt\n'}
+[1.342090] (ev3_arm_tools) StdoutLine: {'line': b'writing entry points to ev3_arm_tools.egg-info/entry_points.txt\n'}
+[1.342204] (ev3_arm_tools) StdoutLine: {'line': b'writing requirements to ev3_arm_tools.egg-info/requires.txt\n'}
+[1.342456] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/initial_positions.yaml\n'}
+[1.342587] (ev3_arm_tools) StdoutLine: {'line': b'writing top-level names to ev3_arm_tools.egg-info/top_level.txt\n'}
+[1.345051] (ev3_arm_tools) StdoutLine: {'line': b"reading manifest file 'ev3_arm_tools.egg-info/SOURCES.txt'\n"}
+[1.346773] (ev3_arm_tools) StdoutLine: {'line': b"writing manifest file 'ev3_arm_tools.egg-info/SOURCES.txt'\n"}
+[1.349321] (ev3_arm_tools) StdoutLine: {'line': b'running build_ext\n'}
+[1.351449] (ev3_arm_tools) StdoutLine: {'line': b'Creating /home/ubuntu/project/ros2_ws/install/ev3_arm_tools/lib/python3.10/site-packages/ev3-arm-tools.egg-link (link to .)\n'}
+[1.351820] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/joint_limits.yaml\n'}
+[1.351965] (ev3_arm_tools) StdoutLine: {'line': b'Installing export_trajectory script to /home/ubuntu/project/ros2_ws/install/ev3_arm_tools/lib/ev3_arm_tools\n'}
+[1.352556] (ev3_arm_tools) StdoutLine: {'line': b'Installing load_obstacles script to /home/ubuntu/project/ros2_ws/install/ev3_arm_tools/lib/ev3_arm_tools\n'}
+[1.353416] (ev3_arm_tools) StdoutLine: {'line': b'\n'}
+[1.353555] (ev3_arm_tools) StdoutLine: {'line': b'Installed /home/ubuntu/project/ros2_ws/build/ev3_arm_tools\n'}
+[1.353773] (ev3_arm_tools) StdoutLine: {'line': b'running symlink_data\n'}
+[1.361003] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/kinematics.yaml\n'}
+[1.370784] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/moveit.rviz\n'}
+[1.379562] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/moveit_controllers.yaml\n'}
+[1.389007] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/pilz_cartesian_limits.yaml\n'}
+[1.392792] (ev3_arm_tools) CommandEnded: {'returncode': 0}
+[1.403943] (ev3_arm_tools) JobEnded: {'identifier': 'ev3_arm_tools', 'rc': 0}
+[1.404594] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/config/ros2_controllers.yaml\n'}
+[1.405386] (ev3_arm_moveit_config) StdoutLine: {'line': b'-- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_moveit_config/share/ev3_arm_moveit_config/.setup_assistant\n'}
+[1.409430] (-) TimerEvent: {}
+[1.414126] (ev3_arm_moveit_config) CommandEnded: {'returncode': 0}
+[1.431987] (ev3_arm_moveit_config) JobEnded: {'identifier': 'ev3_arm_moveit_config', 'rc': 0}
+[1.433040] (-) EventReactorShutdown: {}

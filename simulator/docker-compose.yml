@@ -1,0 +1,18 @@
+# Start:  docker compose up -d --build     then open http://localhost:6080  (user/password: ubuntu/ubuntu)
+# Stop:   docker compose down
+services:
+  ros:
+    build: ./docker
+    image: ev3-arm-ros:humble
+    container_name: ev3-arm-ros
+    ports:
+      - "127.0.0.1:6080:80"  # browser desktop (noVNC), reachable from this Mac only
+    shm_size: "1gb"
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      - USER=ubuntu
+      - PASSWORD=ubuntu
+    volumes:
+      - ./:/home/ubuntu/project   # the whole project folder, shared with the Mac
+    restart: unless-stopped

@@ -1,0 +1,1 @@
+/home/ubuntu/project/ros2_ws/src/ev3_arm_moveit_config/launch/static_virtual_joint_tfs.launch.py

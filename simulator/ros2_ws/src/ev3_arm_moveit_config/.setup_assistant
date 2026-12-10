@@ -1,0 +1,19 @@
+moveit_setup_assistant_config:
+  urdf:
+    package: ev3_arm_description
+    relative_path: urdf/ev3_arm.urdf.xacro
+  srdf:
+    relative_path: config/ev3_arm.srdf
+  package_settings:
+    author_name: owenterinv
+    author_email: moonrover321@outlook.com
+    generated_timestamp: 1796888799
+  control_xacro:
+    command:
+      - position
+    state:
+      - position
+      - velocity
+  modified_urdf:
+    xacros:
+      - control_xacro

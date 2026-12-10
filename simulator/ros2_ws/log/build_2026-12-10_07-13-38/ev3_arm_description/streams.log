@@ -1,0 +1,45 @@
+[0.014s] Invoking command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake /home/ubuntu/project/ros2_ws/src/ev3_arm_description -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/ubuntu/project/ros2_ws/install/ev3_arm_description
+[0.308s] -- The C compiler identification is GNU 11.4.0
+[0.395s] -- The CXX compiler identification is GNU 11.4.0
+[0.414s] -- Detecting C compiler ABI info
+[0.706s] -- Detecting C compiler ABI info - done
+[0.724s] -- Check for working C compiler: /usr/bin/cc - skipped
+[0.725s] -- Detecting C compile features
+[0.729s] -- Detecting C compile features - done
+[0.736s] -- Detecting CXX compiler ABI info
+[0.884s] -- Detecting CXX compiler ABI info - done
+[0.898s] -- Check for working CXX compiler: /usr/bin/c++ - skipped
+[0.899s] -- Detecting CXX compile features
+[0.900s] -- Detecting CXX compile features - done
+[0.905s] -- Found ament_cmake: 1.3.15 (/opt/ros/humble/share/ament_cmake/cmake)
+[1.066s] -- Found Python3: /usr/bin/python3 (found version "3.10.12") found components: Interpreter 
+[1.143s] -- Override CMake install command with custom implementation using symlinks instead of copying resources
+[1.260s] -- Configuring done
+[1.274s] -- Generating done
+[1.282s] -- Build files have been written to: /home/ubuntu/project/ros2_ws/build/ev3_arm_description
+[1.286s] Invoked command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description' returned '0': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake /home/ubuntu/project/ros2_ws/src/ev3_arm_description -DAMENT_CMAKE_SYMLINK_INSTALL=1 -DCMAKE_INSTALL_PREFIX=/home/ubuntu/project/ros2_ws/install/ev3_arm_description
+[1.288s] Invoking command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake --build /home/ubuntu/project/ros2_ws/build/ev3_arm_description -- -j8 -l8
+[1.320s] Invoked command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description' returned '0': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake --build /home/ubuntu/project/ros2_ws/build/ev3_arm_description -- -j8 -l8
+[1.329s] Invoking command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake --install /home/ubuntu/project/ros2_ws/build/ev3_arm_description
+[1.334s] -- Install configuration: ""
+[1.335s] -- Execute custom install script
+[1.337s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/urdf/ev3_arm.urdf.xacro
+[1.345s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/launch/display.launch.py
+[1.355s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/rviz/display.rviz
+[1.364s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/config/obstacles.yaml
+[1.372s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ament_index/resource_index/package_run_dependencies/ev3_arm_description
+[1.382s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ament_index/resource_index/parent_prefix_path/ev3_arm_description
+[1.391s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/environment/ament_prefix_path.sh
+[1.400s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/environment/ament_prefix_path.dsv
+[1.409s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/environment/path.sh
+[1.426s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/environment/path.dsv
+[1.437s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/local_setup.bash
+[1.450s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/local_setup.sh
+[1.468s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/local_setup.zsh
+[1.488s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/local_setup.dsv
+[1.502s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/package.dsv
+[1.518s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ament_index/resource_index/packages/ev3_arm_description
+[1.533s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/cmake/ev3_arm_descriptionConfig.cmake
+[1.544s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/cmake/ev3_arm_descriptionConfig-version.cmake
+[1.557s] -- Symlinking: /home/ubuntu/project/ros2_ws/install/ev3_arm_description/share/ev3_arm_description/package.xml
+[1.573s] Invoked command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description' returned '0': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake --install /home/ubuntu/project/ros2_ws/build/ev3_arm_description
