@@ -4,8 +4,11 @@
     python lab/gripper_jog.py <brick-addr> --step 720 --duty 50
 
 Type a command, then Enter:
-    (just Enter)  close one step            o   open one step
+    (just Enter)  close one step (stops at the closed mark)     o   open one step
     c             MARK CLOSED here (motor count := 0)
+    f             close one step even past the closed mark (to re-mark it by hand, then c)
+    h             HOME: close for three full strokes (jaws end up shut, gears skip), count := 0
+                  -- the quick way to re-mark closed (after a reboot, or if open/close are off)
     m             MARK OPEN here (the widest opening you will need)
     close  (or gc)  go to the marked closed position
     open   (or go)  go to the marked open position
@@ -64,7 +67,7 @@ def main():
         if cfg:
             print("Saved calibration: closed = 0, open = {:+d} (saved {})".format(cfg["open"], cfg["saved"])
                   if "open" in cfg else "Closed marked, open not marked yet.")
-        print("Enter = close step, o = open step, c = mark closed, m = mark open, "
+        print("Enter = close step, o = open step, f = force close step, h = home (re-mark closed), c = mark closed, m = mark open, "
               "close / open = go to the marked position, q = quit")
 
         while True:
@@ -73,6 +76,7 @@ def main():
                 break
             if key == "c":
                 brick.reset([m])
+                gripper._HOMED.add(m)
                 cfg = {"port": m, **{k: v for k, v in cfg.items() if k == "open"}}
                 gripper.save(cfg)
                 print("   CLOSED marked: motor count is now 0.")
@@ -107,12 +111,32 @@ def main():
                 print("   at {:+d}{}".format(r["position"], "  (stopped short: something in the jaws)"
                                             if r.get("gripped") else ""))
                 continue
-            if key not in ("", "o"):
+            if key == "h":
+                try:
+                    g = gripper.Gripper(brick, duty=args.duty)
+                except RuntimeError as e:
+                    print("  ", e)
+                    continue
+                print("   homing: closing for up to {:.0f} deg (grinding at the end is the gears skipping)...".format(
+                    abs(g.open_pos) * gripper.HOME_STROKE))
+                g.home()
+                print("   jaws shut, count := 0 (closed). Saved closed mark is the same: 0.")
+                continue
+            if key not in ("", "o", "f"):
                 print("   unknown command")
                 continue
             direction = -close if key == "o" else close
             start = brick.positions([m])[m]
-            pos, stalled = step(brick, m, direction, args.step, args.duty)
+            deg = args.step
+            if key == "" and cfg.get("port") == m and "open" in cfg:
+                # calibrated: closing steps stop at the closed mark. Going past it only makes
+                # the gears skip and the count drift (the Dec 10 -3329); h / f + c re-mark closed.
+                deg = min(deg, start * -close)       # degrees left before the closed mark
+                if deg < 5:
+                    print("   at the closed mark (0). If the jaws are NOT shut: h to re-home, "
+                          "or f (close a step anyway) until they are, then c")
+                    continue
+            pos, stalled = step(brick, m, direction, deg, args.duty)
             if abs(pos - start) < 10:
                 print("   did not move: {}% power is too little to turn the worm gear "
                       "(quit and rerun with a higher --duty)".format(args.duty))
