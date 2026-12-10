@@ -1,5 +1,5 @@
 """Camera-guided pick and place: the arm learns its own body from the camera, then
-fetches an object (marker 30 on top) and brings it to a destination (marker 31, flat).
+fetches an object (marker 31 on top) and brings it to a destination (marker 12, flat).
 
     python lab/camera_pick_place.py <brick-addr> --camera 1 --object-height 13
     python lab/camera_pick_place.py <brick-addr> --camera 1 --relearn --reteach
@@ -11,16 +11,19 @@ Steps:
   1. home      (skipped if the saved model's encoder zero is still valid) arm limp, you
                put it in its home pose, both joint counts := 0
   2. learn     the arm visits ~15 poses; at each the camera sees the elbow and tip markers;
-               selfmodel.fit_body turns that into the arm's body (base, links, offsets)
-               -> config/arm_model.json. The window shows the model's prediction (circles)
-               on top of the real markers: they should sit on each other.
-  3. teach     (once; --reteach to redo) the grab point: put the object down, you jog the
-               OPEN jaws around it (a/d, j/l), Enter. Stored relative to link 2, so it
-               survives re-homing.
+               arm_model.learn_seen fits the body's SHAPE from the camera alone (circles),
+               then the encoder offsets, and prints the SLOP: how far each link sits from
+               its encoder (Dec 4: ~17 deg shoulder, ~19 deg elbow = 5-10 cm at the grab
+               point, the cause of the misses) -> config/arm_model.json.
+  3. teach     (once; --reteach to redo) the grab point: the arm stays still with its jaws
+               open, you set the object between them, Enter (--teach-by-jog: jog the jaws
+               around the object instead). Stored relative to link 2, so it survives
+               re-homing; refined from the camera after every successful grip.
   4. fetch     put the object and the destination marker anywhere; Enter. The arm opens,
-               comes in from behind the object, checks itself with the camera (corrects up
-               to twice), closes, carries the object to the destination, opens, backs off.
-               Repeats until you type q.
+               comes in from behind the object, checks itself with the camera (up to 4
+               corrections, from the SEEN link angles, never the encoders), closes, carries
+               the object to the destination -- now steering by the object's own marker --
+               opens, backs off. Repeats until you type q. Every check is saved per run.
 
 A spot the arm cannot reach (or only outside the allowed joint ranges) is refused with
 the reason. Ctrl-C brakes everything. Results: data/camera_pick_place_<time>.json.
@@ -46,7 +49,9 @@ import numpy as np  # noqa: E402
 
 APPROACH_CM = 6.0      # come in towards the object from this far behind it
 GOOD_CM = 1.0          # grab point within this of the target: no correction needed
-CORRECTIONS = 2
+HELD_CM = 6.0          # object marker this close to the grab point while carrying = it is held
+CORRECTIONS = 4        # camera check + correct, up to this many times (dead band: a turn back
+                       # may first only take up the slack)
 WINDOW = "Know Thyself: camera (q in the terminal to stop)"
 
 
@@ -130,7 +135,11 @@ def move(brick, joints, target, dps):
     can average under half the commanded speed, which the stall check calls a stall
     (Dec 4 16:5x: going home from shoulder +58 it stopped at +41). A real block -- the arm
     against the brick -- makes no headway on a retry, and is raised as before."""
-    last_gap = max(abs(t - n) for t, n in zip(target, encoders(brick, joints)))
+    start = encoders(brick, joints)
+    for j, (t, s) in enumerate(zip(target, start)):
+        if abs(t - s) >= 1:
+            LAST_DIR[j] = 1 if t > s else -1
+    last_gap = max(abs(t - n) for t, n in zip(target, start))
     for attempt in range(RETRIES + 1):
         try:
             return rt.move_joints(brick, joints, target, dps)
@@ -141,6 +150,34 @@ def move(brick, joints, target, dps):
                 raise
             print("      (slow going at {}: {:.0f} deg to go, trying again)".format(rt.pose_str(joints, now), gap))
             last_gap = gap
+
+
+LAST_DIR = [0, 0]    # which way each joint's motor last turned (+1 / -1, 0 = unknown)
+SLOP_COMP = 0.0      # set from --slop-comp: how much of the learned dead band to allow for
+                     # (tests/sim_pick_place.py: the camera corrections cope as well without it)
+
+
+def move_link(brick, joints, target, ranges, dps, arm, measured):
+    """Move so the LINKS end up at the encoder target, allowing for the dead band
+    (slop) between each motor and its link. The link trails its motor by about half the
+    dead band, h, in the direction the motor last turned:
+      - measured=False (target straight from the model, which assumes the middle of the
+        dead band): go h further in the direction of travel.
+      - measured=True (target already allows for where the camera saw the link): only a
+        joint that has to turn BACK needs extra -- the whole dead band, 2h.
+    SLOP_COMP < 1 keeps it from overshooting when loads already pushed the link across."""
+    slop = (arm.info or {}).get("slop_deg") or [0.0, 0.0]
+    cur = encoders(brick, joints)
+    cmd = []
+    for j, (t, c) in enumerate(zip(target, cur)):
+        h = SLOP_COMP * slop[j] / 2
+        new_dir = 0 if abs(t - c) < 1 else (1 if t > c else -1)
+        last = LAST_DIR[j] if measured else 0
+        v = t + h * (new_dir - last) if new_dir else t
+        lo, hi = ranges[j]
+        cmd.append(float(min(max(v, lo), hi)))
+    move(brick, joints, cmd, dps)
+    return cmd
 
 
 def reach_cloud(arm, ranges, n=16):
@@ -156,13 +193,14 @@ def encoders(brick, joints):
     return [pos[p] for p in joints]
 
 
-MAX_FIT_CM = 1.5   # a worse fit means the body is not learned: do not go on with it
+MAX_FIT_CM = 1.0   # camera-only shape fit worse than this: a marker is loose/tilted or misread
+                   # (Dec 4 data: 0.22 cm)
 
 
-def look_arm(cam, tries=3):
+def look_arm(cam, tries=3, heights=None):
     """Look until both arm markers are seen (someone leaning in, a glare flicker)."""
     for k in range(tries):
-        seen = cam.look()
+        seen = cam.look(heights=heights)
         if am.ELBOW in seen and am.TIP in seen:
             break
         time.sleep(0.5)
@@ -213,48 +251,96 @@ def learn_body(brick, cam, joints, ranges, dps):
     if both.sum() < 6:
         raise rt.Stop("the camera saw both arm markers in only {} poses: check markers 10 and 11 "
                       "are visible and flat".format(int(both.sum())))
-    print("   fitting...")
-    arm = am.learn(enc, elbow, tip, joints)
+    print("   fitting (shape from the camera alone, then the encoders)...")
+    try:
+        arm = am.learn_seen(enc, elbow, tip, joints)
+    except ValueError as e:
+        raise rt.Stop("cannot learn the body: {}".format(e))
     arm.info["ranges"] = ranges
     arm.info["blocked"] = blocked
-    errs = arm.info["per_pose_cm"]   # per pose [marker 11, tip]: a bad pose stands out
-    print("   per-pose error (cm, marker 11 / tip):")
-    for e, (a, b) in zip(enc, errs):
-        flag = "   <-- " if max(x or 0 for x in (a, b)) > 2 * MAX_FIT_CM else ""
-        print("      {}: {} / {}{}".format(rt.pose_str(joints, e), "--" if a is None else "{:.1f}".format(a),
-                                       "--" if b is None else "{:.1f}".format(b), flag))
+    errs = arm.info["per_pose_cm"]   # per pose [marker 11, tip]: encoder model vs camera
+    slip = arm.info["slip_deg"]
+    print("   per pose: where the encoders put the markers vs the camera (cm), and how far each")
+    print("   link sat from its encoder (deg):                     marker 11 / tip    shoulder / elbow")
+    for e, (a, b), (s1, s2) in zip(enc[both], errs, slip):
+        print("      {}: {:5.1f} / {:5.1f}      {:+6.1f} / {:+6.1f}".format(rt.pose_str(joints, e), a, b, s1, s2))
+    sl = arm.info["slop_deg"]
+    reach = arm.body.L1 + (np.hypot(*arm.tool_uv) if arm.tool_uv is not None else arm.body.L2 + 6)
+    print("   SLOP (dead band between motor and link): shoulder {:.0f} deg, elbow {:.0f} deg".format(*sl))
+    print("   -> moving blind, the grab point can land up to ~{:.0f} cm off; the camera corrections"
+          " fix that,\n      but less slop = fewer corrections. Under ~3 deg each is a good arm.".format(
+              (math.radians(sl[0]) * reach + math.radians(sl[1]) * (reach - arm.body.L1)) / 2))
     return arm, rows, errs
 
 
-def go(brick, cam, arm, joints, target, ranges, dps, label, correct=True):
-    """Bring the grab point to target (cm). Returns the measured error (cm) or None."""
+def go(brick, cam, arm, joints, target, ranges, dps, label, correct=True, carrying=None, heights=None, log=None):
+    """Bring the grab point to target (cm), then check with the camera and correct.
+
+    The check uses only what the camera sees (seen link angles -> grab point), never the
+    encoders: the links can sit ~10 deg off them. When carrying, and the object's own
+    marker is seen, the OBJECT is what has to land on the target, so that is measured.
+    Returns the measured error (cm) or None if it could not be checked."""
+    target = np.asarray(target, float)
     sol, why = arm.reach(target, ranges, encoders(brick, joints))
     if sol is None:
         raise rt.Stop("{}: {}".format(label, why))
-    move(brick, joints, sol, dps)
+    move_link(brick, joints, sol, ranges, dps, arm, measured=False)
     err = None
-    aim = np.asarray(target, float)
     for k in range(CORRECTIONS + 1):
         time.sleep(0.3)
-        seen = look_arm(cam)
+        seen = look_arm(cam, heights=heights)
         enc = encoders(brick, joints)
-        cam.show(arm, enc, [(label, target, 0, (0, 0, 255))], text=label)
         if am.ELBOW not in seen or am.TIP not in seen:
+            cam.show(arm, enc, [(label, target, 0, (0, 0, 255))], text=label)
             print("   ({}: arm markers not seen, cannot check the position)".format(label))
-            return None
-        grab = arm.grab_from_markers(enc, seen[am.ELBOW], seen[am.TIP])
-        miss = np.asarray(target) - grab
+            return err
+        grab = arm.grab_seen(seen[am.ELBOW], seen[am.TIP])
+        point, aim, what = grab, target, "grab point"
+        if (carrying is not None and carrying in seen
+                and np.hypot(*(np.asarray(seen[carrying]) - grab)) < HELD_CM):
+            # it is in the jaws: put the grab point wherever puts the OBJECT on the target
+            point, what = np.asarray(seen[carrying], float), "object"
+            aim = target + (grab - point)
+        miss = target - point
         err = float(np.hypot(*miss))
+        cam.show(arm, enc, [(label, target, 0, (0, 0, 255)), ("grab (seen)", grab, 0, (255, 0, 255))],
+                 text="{}: {} {:.1f} cm off".format(label, what, err))
+        row = {"label": label, "try": k, "enc": enc, "what": what, "seen_cm": point.tolist(),
+               "target_cm": target.tolist(), "err_cm": err}
         if not correct or err <= GOOD_CM or k == CORRECTIONS:
+            if log is not None:
+                log.append(row)
             break
-        aim = aim + miss                      # aim past the miss by the same amount
-        sol, why = arm.reach(aim, ranges, enc)
-        if sol is None:
+        new, slip, why = arm.correction(enc, seen[am.ELBOW], seen[am.TIP], aim, ranges)
+        row["slip_deg"] = slip
+        if log is not None:
+            log.append(row)
+        if new is None:
             print("   ({}: correction not reachable: {})".format(label, why))
             break
-        print("   {}: off by {:.1f} cm, correcting".format(label, err))
-        move(brick, joints, sol, dps)
+        print("   {}: {} {:.1f} cm off (links {:+.0f} / {:+.0f} deg from their encoders), correcting".format(
+            label, what, err, slip[0], slip[1]))
+        move_link(brick, joints, new, ranges, dps, arm, measured=True)
     return err
+
+
+def refine_grab(arm, cam, heights, obj_id, blend=0.5):
+    """Holding the object: it sits between the jaws, i.e. AT the grab point. Where the camera
+    sees it, in link 2's frame, is a fresh measurement of the grab point: move the stored
+    one towards it (every successful grip makes the next one better). Saved."""
+    time.sleep(0.3)
+    seen = look_arm(cam, heights=heights)
+    if obj_id not in seen or am.ELBOW not in seen or am.TIP not in seen or arm.tool_uv is None:
+        return
+    _, a2, joint = arm.seen_angles(seen[am.ELBOW], seen[am.TIP])
+    uv = am.rot(-a2) @ (np.asarray(seen[obj_id], float) - joint)
+    off = float(np.hypot(*(uv - arm.tool_uv)))
+    if off > HELD_CM:
+        print("   (object seen {:.1f} cm from the grab point: not learning from this grip)".format(off))
+        return
+    arm.tool_uv = (1 - blend) * arm.tool_uv + blend * uv
+    arm.save()
+    print("   grab point refined by {:.1f} cm from this grip".format(off * blend))
 
 
 def behind(arm, brick, joints, target, ranges):
@@ -271,20 +357,29 @@ def main():
     ap.add_argument("host")
     ap.add_argument("--port", type=int, default=5000)
     ap.add_argument("--camera", type=int, default=1)
-    ap.add_argument("--joints", nargs=2, default=["D", "C"], help="shoulder, elbow ports")
+    ap.add_argument("--joints", nargs=2, default=["D", "B"],
+                    help="shoulder, elbow ports (Dec 10 wiring: shoulder D, elbow B, gripper C)")
     ap.add_argument("--shoulder", nargs=2, type=float, default=[-30, 0], metavar=("LO", "HI"),
                     help="allowed shoulder range, encoder deg from home (Dec 4: the shoulder did not follow its motor above ~0, cable)")
     ap.add_argument("--elbow", nargs=2, type=float, default=[0, 140], metavar=("LO", "HI"))
-    ap.add_argument("--object", type=int, default=30, help="marker id on top of the object")
-    ap.add_argument("--dest", type=int, default=31, help="marker id lying at the destination")
-    ap.add_argument("--object-height", type=float, default=13.0,
-                    help="height of the object's marker above the table, cm (our object: 13)")
+    ap.add_argument("--object", type=int, default=31, help="marker id on top of the object (Dec 10: 31)")
+    ap.add_argument("--dest", type=int, default=12, help="marker id lying at the destination (Dec 10: 12)")
+    ap.add_argument("--object-height", type=float, default=11.0,
+                    help="height of the object's marker above the table, cm (Dec 10 object: 11)")
     ap.add_argument("--dps", type=float, default=30)
     ap.add_argument("--grip-duty", type=int, default=50)
     ap.add_argument("--relearn", action="store_true", help="home + learn even if a model is saved")
     ap.add_argument("--reteach", action="store_true", help="teach the grab point again")
+    ap.add_argument("--teach-by-jog", action="store_true",
+                    help="teach the grab point by jogging the jaws around the object (default: you set the "
+                         "object between the open jaws)")
+    ap.add_argument("--slop-comp", type=float, default=0.0,
+                    help="how much of the learned motor-to-link dead band to allow for on each move "
+                         "(0 = none, 1 = all of it)")
     args = ap.parse_args()
     rt.STALL_S = 1.0
+    global SLOP_COMP
+    SLOP_COMP = args.slop_comp
     joints = args.joints
     ranges = [tuple(args.shoulder), tuple(args.elbow)]
     heights = {args.object: args.object_height, args.dest: 0.0}
@@ -300,19 +395,25 @@ def main():
                 raise SystemExit("joint motors {} not found (motors: {})".format(joints, found))
             grip = gripper_mod.Gripper(brick, duty=args.grip_duty)
             arm = None if args.relearn else am.Arm.load()
+            if arm is not None and arm.info.get("method") != "camera":
+                print("The saved body was fitted the old way (from the encoders, which the slop bends):\n"
+                      "learning again from the camera, and the grab point has to be taught again.")
+                arm = None
+                args.reteach = True
             try:
                 # 1-2. Home + learn ------------------------------------------------------
                 if arm is not None and arm.joints == joints:
-                    ok = input("Saved body from {} (fit error {:.2f} cm). Arm NOT re-homed and brick "
-                               "NOT rebooted since then? [y/N] ".format(
-                                   arm.info.get("saved"), arm.info.get("rms_cm", float("nan")))).strip().lower()
+                    ok = input("Saved body from {} (shape fit {:.2f} cm, slop {:.0f} / {:.0f} deg). Arm NOT "
+                               "re-homed and brick NOT rebooted since then? [y/N] ".format(
+                                   arm.info.get("saved"), arm.info.get("geometry_rms_cm", float("nan")),
+                                   *arm.info.get("slop_deg", [float("nan")] * 2))).strip().lower()
                     if ok != "y":
                         tool_uv, arm = arm.tool_uv, None
                     else:
                         tool_uv = arm.tool_uv
                 else:
                     old = am.Arm.load()
-                    tool_uv = None if old is None else old.tool_uv
+                    tool_uv = None if old is None or args.reteach else old.tool_uv
                     arm = None
                 if arm is None:
                     brick.coast()
@@ -325,15 +426,16 @@ def main():
                     arm, rows, errs = learn_body(brick, cam, joints, ranges, args.dps)
                     arm.tool_uv = tool_uv
                     print("   learned: " + arm.describe())
-                    print("   fit error {:.2f} cm over {} poses".format(arm.info["rms_cm"], arm.info["poses"]))
+                    print("   shape fit {:.2f} cm over {} poses (camera only); encoder model off by {:.1f} cm rms".format(
+                        arm.info["geometry_rms_cm"], arm.info["poses"], arm.info["rms_cm"]))
                     record["learn"] = {"poses": rows, "errors_cm": errs, "body": arm.describe(), "info": arm.info}
-                    if arm.info["rms_cm"] > MAX_FIT_CM:
-                        print("   That is too rough to aim with (want under {} cm). Usual causes: a joint that\n"
-                              "   does not follow its motor (cable pulling, slack, a slipping gear), a loose or\n"
-                              "   tilted marker, or a range that runs into a limit (narrow --shoulder/--elbow).".format(
+                    if arm.info["geometry_rms_cm"] > MAX_FIT_CM:
+                        print("   The markers do not move like two rigid links (want under {} cm). Usual causes:\n"
+                              "   a loose or tilted marker (10 or 11), a link that bends, a wrong marker height.".format(
                                   MAX_FIT_CM))
                         if input("   Use it anyway? [y/N] ").strip().lower() != "y":
-                            raise rt.Stop("body fit too rough ({:.1f} cm): not saved".format(arm.info["rms_cm"]))
+                            raise rt.Stop("body fit too rough ({:.1f} cm): not saved".format(
+                                arm.info["geometry_rms_cm"]))
                     arm.save()
                 cam.look()
                 cam.show(arm, encoders(brick, joints), text="me, as I think I am (circles)")
@@ -342,17 +444,33 @@ def main():
                 if arm.tool_uv is None or args.reteach:
                     grip.open()
                     move(brick, joints, [0, 0], args.dps)
-                    input("\n3) Put the object (marker {} on top) where the arm can reach, then Enter ".format(
-                        args.object))
-                    seen = cam.look(heights=heights)
-                    if args.object not in seen:
-                        raise rt.Stop("object marker {} not seen".format(args.object))
-                    obj = seen[args.object]
-                    print("   object at ({:.1f}, {:.1f}) cm. Now jog so the OPEN jaws surround it "
-                          "(as if about to grab), then Enter.".format(*obj))
-                    pose = rt.teach(brick, joints, ranges, "GRAB")
+                    if args.teach_by_jog:
+                        input("\n3) Put the object (marker {} on top) where the arm can reach, then Enter ".format(
+                            args.object))
+                        seen = cam.look(heights=heights)
+                        if args.object not in seen:
+                            raise rt.Stop("object marker {} not seen".format(args.object))
+                        obj = seen[args.object]
+                        print("   object at ({:.1f}, {:.1f}) cm. Now jog so the OPEN jaws surround it "
+                              "(as if about to grab), then Enter.".format(*obj))
+                        pose = rt.teach(brick, joints, ranges, "GRAB")
+                        time.sleep(0.3)
+                        seen = look_arm(cam)
+                    else:
+                        # no jogging: the arm stays put, you set the object in its open jaws
+                        input("\n3) Where do I grab? (once) My jaws are open and I stay still: set the object "
+                              "(marker {} on top)\n   between my jaws, where it should be gripped, hands clear "
+                              "of the markers, then Enter ".format(args.object))
+                        time.sleep(0.3)
+                        seen = look_arm(cam, heights=heights)
+                        pose = encoders(brick, joints)
+                        if args.object not in seen:
+                            raise rt.Stop("object marker {} not seen".format(args.object))
+                        obj = seen[args.object]
+                    if am.ELBOW not in seen or am.TIP not in seen:
+                        raise rt.Stop("grab point not taught: arm markers 10 / 11 not seen at the grab pose")
                     try:
-                        uv = arm.teach_tool(pose, obj)
+                        uv = arm.teach_tool_seen(seen[am.ELBOW], seen[am.TIP], obj)
                     except ValueError as e:
                         raise rt.Stop("grab point not taught: {}".format(e))
                     arm.save()
@@ -379,7 +497,9 @@ def main():
                     obj, dest = seen[args.object], seen[args.dest]
                     cam.show(arm, encoders(brick, joints),
                              [("object", obj, args.object_height, (0, 0, 255)), ("dest", dest, 0, (0, 255, 0))])
-                    run = {"object_cm": list(map(float, obj)), "dest_cm": list(map(float, dest)), "steps": []}
+                    run = {"object_cm": list(map(float, obj)), "dest_cm": list(map(float, dest)), "steps": [],
+                           "checks": []}
+                    kw = dict(heights=heights, log=run["checks"])
                     record["runs"].append(run)
                     for name, p in (("object", obj), ("destination", dest)):
                         if arm.reach(p, ranges)[0] is None:
@@ -393,8 +513,8 @@ def main():
                         grip.open()
                         pre = behind(arm, brick, joints, obj, ranges)
                         if pre is not None and arm.reach(pre, ranges)[0] is not None:
-                            go(brick, cam, arm, joints, pre, ranges, args.dps, "approach", correct=False)
-                        err = go(brick, cam, arm, joints, obj, ranges, args.dps, "object")
+                            go(brick, cam, arm, joints, pre, ranges, args.dps, "approach", **kw)
+                        err = go(brick, cam, arm, joints, obj, ranges, args.dps, "object", **kw)
                         run["steps"].append(["at object", err])
                         print("   at the object" + ("" if err is None else ", grab point {:.1f} cm off".format(err)))
                         c = grip.close()
@@ -402,13 +522,16 @@ def main():
                                 else "holding something" if c["gripped"] else "closed fully: missed it?")
                         run["steps"].append(["grip", held])
                         print("   gripper: " + held)
-                        err = go(brick, cam, arm, joints, dest, ranges, args.dps, "destination")
+                        if c["gripped"]:
+                            refine_grab(arm, cam, heights, args.object)
+                        err = go(brick, cam, arm, joints, dest, ranges, args.dps, "destination",
+                                 carrying=args.object, **kw)
                         run["steps"].append(["at destination", err])
                         print("   at the destination" + ("" if err is None else ", {:.1f} cm off".format(err)))
                         grip.open()
                         back = behind(arm, brick, joints, dest, ranges)
                         if back is not None and arm.reach(back, ranges)[0] is not None:
-                            go(brick, cam, arm, joints, back, ranges, args.dps, "back off", correct=False)
+                            go(brick, cam, arm, joints, back, ranges, args.dps, "back off", correct=False, **kw)
                         move(brick, joints, [0, 0], args.dps)
                         seen = cam.look(heights=heights)
                         if args.object in seen:

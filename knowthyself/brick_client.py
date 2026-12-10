@@ -11,13 +11,25 @@ class Brick:
     def __init__(self, host, port=5000, timeout=15.0):
         self.sock = socket.create_connection((host, port), timeout=timeout)
         self.f = self.sock.makefile("rw", encoding="utf-8", newline="\n")
+        self.unread = 0   # replies still owed for calls cut short (Ctrl-C while waiting)
 
     def call(self, op, **kwargs):
+        # A Ctrl-C while waiting leaves the brick's reply to that call on its way (the brick
+        # finishes the command regardless); read it first, or this call would get it.
+        # (Dec 10: brick.stop() after a Ctrl-C in a gripper move -> JSONDecodeError.)
+        while self.unread:
+            self.f.readline()
+            self.unread -= 1
         self.f.write(json.dumps({"op": op, **kwargs}) + "\n")
         self.f.flush()
-        line = self.f.readline()
+        try:
+            line = self.f.readline()
+        except KeyboardInterrupt:
+            self.unread += 1
+            raise
         if not line:
-            raise BrickError("brick closed the connection")
+            raise BrickError("brick closed the connection: server.py stopped (ssh session dropped? brick rebooted?). "
+                             "Restart it on the brick with: nohup python3 server.py > server.log 2>&1 &")
         reply = json.loads(line)
         if not reply["ok"]:
             raise BrickError(reply["error"])

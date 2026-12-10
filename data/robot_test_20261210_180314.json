@@ -1,0 +1,72 @@
+{
+  "time": "2026-12-10 18:02:15",
+  "dps": 45,
+  "grip_duty": 40,
+  "stages": {
+    "range": {
+      "D": {
+        "min": -41,
+        "min_is_limit": true,
+        "max": 54,
+        "max_is_limit": true
+      },
+      "B": {
+        "min": -10,
+        "min_is_limit": true,
+        "max": 108,
+        "max_is_limit": true
+      }
+    },
+    "joints": {
+      "D": [
+        [
+          15,
+          15
+        ],
+        [
+          -15,
+          -15
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "B": [
+        [
+          15,
+          16
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  "motors": {
+    "B": "lego-ev3-l-motor",
+    "D": "lego-ev3-l-motor",
+    "C": "lego-ev3-m-motor"
+  },
+  "joints": [
+    "D",
+    "B"
+  ],
+  "gripper": "C",
+  "safe": [
+    [
+      -31,
+      44
+    ],
+    [
+      0,
+      98
+    ]
+  ],
+  "stopped": "ctrl-c"
+}

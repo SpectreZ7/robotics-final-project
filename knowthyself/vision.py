@@ -120,3 +120,41 @@ def load_homography(name):
         return None, None
     d = json.loads(p.read_text())
     return np.array(d["H"]), {int(k): np.array(v) for k, v in d["corners_px"].items()}
+
+
+# ----------------------------------------------------------------------------
+# The arm-plane calibration from the table one, without raising the corners
+# ----------------------------------------------------------------------------
+def camera_from_homography(H, width=1280, height=720):
+    """Where the camera is, from the table homography (px -> cm) alone: pinhole camera,
+    square pixels, principal point at the image centre; the focal length is the one that
+    makes the table's x and y axes perpendicular and equally scaled.
+    Returns (focal px, camera position (x, y, height) in table cm)."""
+    G = np.linalg.inv(np.asarray(H, float))          # table cm -> px
+    cx, cy = width / 2, height / 2
+
+    def pose(f):
+        M = np.linalg.inv(np.array([[f, 0, cx], [0, f, cy], [0, 0, 1]])) @ G
+        lam = 2 / (np.linalg.norm(M[:, 0]) + np.linalg.norm(M[:, 1]))
+        r1, r2, t = lam * M[:, 0], lam * M[:, 1], lam * M[:, 2]
+        return (-r1, -r2, -t) if t[2] < 0 else (r1, r2, t)
+
+    def cost(f):
+        r1, r2, _ = pose(f)
+        return (r1 @ r2) ** 2 + (r1 @ r1 - r2 @ r2) ** 2
+    fs = np.linspace(300, 4000, 3701)
+    f = float(fs[np.argmin([cost(x) for x in fs])])
+    r1, r2, t = pose(f)
+    R = np.c_[r1, r2, np.cross(r1, r2)]
+    C = -R.T @ t
+    return f, np.array([C[0], C[1], abs(C[2])])
+
+
+def raised_homography(H_table, camera_cm, height_cm, ref_cm):
+    """Homography (px -> cm) for points height_cm above the table, given the camera's
+    position (x, y, height above the table): a point P at that height is seen where the
+    ray from the camera through it meets the table, g + (P - g) * Hc / (Hc - h)."""
+    g, Hc = np.asarray(camera_cm[:2], float), float(camera_cm[2])
+    Ginv = np.linalg.inv(np.asarray(H_table, float))
+    px = {k: to_cm(Ginv, g + (np.asarray(P, float) - g) * Hc / (Hc - height_cm))[0] for k, P in ref_cm.items()}
+    return fit_homography(px, ref_cm)[0], px

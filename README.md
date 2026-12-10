@@ -20,6 +20,12 @@ lab/camera_test.py       day-1 check: webcam + ArUco detection
 lab/calibrate_table.py   pixel -> cm calibration, live marker positions in cm
 tests/test_vision.py     synthetic-image check of detection + homography
 tests/sim_selfmodel.py   fake-data check: layout discovery, damage refits, change detection
+tests/sim_pick_place.py  fake arm WITH motor-to-link slop: learning + camera-corrected moves
+knowthyself/chain.py     arm with ANY number of joints: discovered by wiggling each motor, learned
+                         from marker poses (position + heading), numerical reach, camera correction
+lab/chain_pick_place.py  pick and place with it (needs one marker per link, any ids < 20)
+tests/sim_chain.py       the same code on fake 2- and 3-joint arms (shuffled ports, gearing, slop)
+lab/play_check.py        lock the joints, measure the play at the tip by hand (no camera)
 ```
 
 Marker IDs: 0-3 table corners, 10 tip, 11 elbow, 12 middle of link 2, 20+ obstacles, 30+ targets.
@@ -99,4 +105,12 @@ Results from day 1 (fill in):
 - Camera (Dec 3): iPhone via Continuity Camera worked (restart the iPhone if it is not listed;
   keep it locked and still). Camera indices change when it connects: run the camera test to check.
   Corner centres 56.5 x 21 cm; calibration gave ~14.8 px/cm on all sides, test marker matched. 
-- Backlash (mm at tip for ±10° wiggle): 
+- Backlash / slop (Dec 10, from the Dec 4 16:55 learning run, camera vs encoders): each link sits up
+  to **~17 deg (shoulder) / ~19 deg (elbow)** away from its encoder reading, depending on which way it
+  last moved; link 1 swung 17 deg while only the ELBOW motor moved (it drags it around inside the
+  shoulder's dead band). The links themselves are rigid: marker 11 lies on a circle round the shoulder
+  to 0.2 cm, the tip on a circle round the elbow to 0.3 cm. So the encoders cannot say where the grab
+  point is to better than 5-10 cm -- exactly the placement misses. Fix in software: learn the shape
+  from the camera only and correct every move from the SEEN link angles (camera_pick_place,
+  tests/sim_pick_place.py: 5.4 cm -> 0.4 cm median on a fake arm with this slop). Fix in hardware:
+  find where the play is (motor held, wiggle each link by hand) and stop the arm dragging on the cloth.
