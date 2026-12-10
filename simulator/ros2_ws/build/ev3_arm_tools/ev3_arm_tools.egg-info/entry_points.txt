@@ -1,0 +1,4 @@
+[console_scripts]
+export_trajectory = ev3_arm_tools.trajectory_exporter:main
+load_obstacles = ev3_arm_tools.load_obstacles:main
+

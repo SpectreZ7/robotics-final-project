@@ -1,0 +1,111 @@
+<?xml version="1.0"?>
+<!--
+  2-joint planar LEGO EV3 arm, lying flat on the table and seen from above.
+
+  Frames:  world -> base_link -(joint1, about z)-> link1 -(joint2, about z)-> link2 -> tool0
+  Zero pose (q1 = q2 = 0): both links point straight along +x.
+  Positive angles turn counter-clockwise seen from above (the camera view).
+
+  All dimensions are xacro args, so the fitted self-model can regenerate the body:
+    xacro ev3_arm.urdf.xacro L1:=0.12 L2:=0.10 link2_bend:=0.0
+-->
+<robot name="ev3_arm" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ===== Body parameters (metres / radians). PLACEHOLDERS until measured or fitted. ===== -->
+  <xacro:arg name="L1"          default="0.12"/>   <!-- shoulder axis to elbow axis -->
+  <xacro:arg name="L2"          default="0.10"/>   <!-- elbow axis to tool tip -->
+  <xacro:arg name="link2_bend"  default="0.0"/>    <!-- bend of link 2 (rad); tip direction vs. straight -->
+  <xacro:arg name="link_width"  default="0.025"/>  <!-- beam + motor footprint seen from above -->
+  <xacro:arg name="link_height" default="0.03"/>
+  <xacro:arg name="arm_z"       default="0.04"/>   <!-- height of the link centre-line above the table -->
+  <xacro:arg name="q1_min_deg"  default="-150"/>
+  <xacro:arg name="q1_max_deg"  default="150"/>
+  <xacro:arg name="q2_min_deg"  default="-150"/>
+  <xacro:arg name="q2_max_deg"  default="150"/>
+  <xacro:arg name="max_vel"     default="1.0"/>    <!-- rad/s; keep slow for the LEGO gears -->
+
+  <xacro:property name="L1"   value="$(arg L1)"/>
+  <xacro:property name="L2"   value="$(arg L2)"/>
+  <xacro:property name="bend" value="$(arg link2_bend)"/>
+  <xacro:property name="w"    value="$(arg link_width)"/>
+  <xacro:property name="h"    value="$(arg link_height)"/>
+  <xacro:property name="z0"   value="$(arg arm_z)"/>
+  <xacro:property name="deg"  value="${pi/180.0}"/>
+  <xacro:property name="q1_min" value="$(arg q1_min_deg)"/>
+  <xacro:property name="q1_max" value="$(arg q1_max_deg)"/>
+  <xacro:property name="q2_min" value="$(arg q2_min_deg)"/>
+  <xacro:property name="q2_max" value="$(arg q2_max_deg)"/>
+
+  <material name="lego_white"><color rgba="0.92 0.92 0.90 1"/></material>
+  <material name="lego_grey"><color rgba="0.55 0.57 0.60 1"/></material>
+  <material name="lego_red"><color rgba="0.80 0.10 0.10 1"/></material>
+
+  <!-- Box link segment of length `length` starting at the joint, pointing along `yaw`. -->
+  <xacro:macro name="beam" params="length yaw material">
+    <visual>
+      <origin xyz="${0.5*length*cos(yaw)} ${0.5*length*sin(yaw)} 0" rpy="0 0 ${yaw}"/>
+      <geometry><box size="${length} ${w} ${h}"/></geometry>
+      <material name="${material}"/>
+    </visual>
+    <collision>
+      <origin xyz="${0.5*length*cos(yaw)} ${0.5*length*sin(yaw)} 0" rpy="0 0 ${yaw}"/>
+      <geometry><box size="${length} ${w} ${h}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <link name="world"/>
+
+  <!-- Base: the EV3 large motor driving the shoulder, fixed to the table. -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 ${z0/2}"/>
+      <geometry><cylinder radius="0.03" length="${z0}"/></geometry>
+      <material name="lego_grey"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${z0/2}"/>
+      <geometry><cylinder radius="0.03" length="${z0}"/></geometry>
+    </collision>
+  </link>
+  <joint name="world_to_base" type="fixed">
+    <parent link="world"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 0"/>
+  </joint>
+
+  <link name="link1">
+    <xacro:beam length="${L1}" yaw="0" material="lego_white"/>
+  </link>
+  <joint name="joint1" type="revolute">
+    <parent link="base_link"/>
+    <child link="link1"/>
+    <origin xyz="0 0 ${z0}"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${q1_min*deg}" upper="${q1_max*deg}" effort="1.0" velocity="$(arg max_vel)"/>
+  </joint>
+
+  <!-- link2 includes a small hub for the elbow motor. -->
+  <link name="link2">
+    <xacro:beam length="${L2}" yaw="${bend}" material="lego_white"/>
+    <visual>
+      <geometry><cylinder radius="${0.6*w}" length="${h}"/></geometry>
+      <material name="lego_red"/>
+    </visual>
+  </link>
+  <joint name="joint2" type="revolute">
+    <parent link="link1"/>
+    <child link="link2"/>
+    <origin xyz="${L1} 0 0"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="${q2_min*deg}" upper="${q2_max*deg}" effort="1.0" velocity="$(arg max_vel)"/>
+  </joint>
+
+  <!-- Tool tip (where the ArUco tip marker / pressing tool sits). -->
+  <link name="tool0"/>
+  <joint name="tool_joint" type="fixed">
+    <parent link="link2"/>
+    <child link="tool0"/>
+    <origin xyz="${L2*cos(bend)} ${L2*sin(bend)} 0" rpy="0 0 ${bend}"/>
+  </joint>
+
+</robot>

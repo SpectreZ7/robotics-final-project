@@ -1,0 +1,16 @@
+running develop
+running egg_info
+writing ev3_arm_tools.egg-info/PKG-INFO
+writing dependency_links to ev3_arm_tools.egg-info/dependency_links.txt
+writing entry points to ev3_arm_tools.egg-info/entry_points.txt
+writing requirements to ev3_arm_tools.egg-info/requires.txt
+writing top-level names to ev3_arm_tools.egg-info/top_level.txt
+reading manifest file 'ev3_arm_tools.egg-info/SOURCES.txt'
+writing manifest file 'ev3_arm_tools.egg-info/SOURCES.txt'
+running build_ext
+Creating /home/ubuntu/project/ros2_ws/install/ev3_arm_tools/lib/python3.10/site-packages/ev3-arm-tools.egg-link (link to .)
+Installing export_trajectory script to /home/ubuntu/project/ros2_ws/install/ev3_arm_tools/lib/ev3_arm_tools
+Installing load_obstacles script to /home/ubuntu/project/ros2_ws/install/ev3_arm_tools/lib/ev3_arm_tools
+
+Installed /home/ubuntu/project/ros2_ws/build/ev3_arm_tools
+running symlink_data

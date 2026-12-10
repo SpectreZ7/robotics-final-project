@@ -1,0 +1,4 @@
+Invoking command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake --build /home/ubuntu/project/ros2_ws/build/ev3_arm_description -- -j8 -l8
+Invoked command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description' returned '0': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake --build /home/ubuntu/project/ros2_ws/build/ev3_arm_description -- -j8 -l8
+Invoking command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake --install /home/ubuntu/project/ros2_ws/build/ev3_arm_description
+Invoked command in '/home/ubuntu/project/ros2_ws/build/ev3_arm_description' returned '0': CMAKE_PREFIX_PATH=/opt/ros/humble /usr/bin/cmake --install /home/ubuntu/project/ros2_ws/build/ev3_arm_description
