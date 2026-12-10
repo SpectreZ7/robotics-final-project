@@ -14,6 +14,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         python3-colcon-common-extensions \
     && rm -rf /var/lib/apt/lists/*
 
+# The base image's websockify pulls NumPy 2 into /usr/local, which breaks Ubuntu's
+# matplotlib and other apt Python packages built for NumPy 1.x.
+RUN pip3 install --no-cache-dir "numpy<2"
+
 # Every terminal in the desktop gets ROS + the project workspace.
 RUN printf '%s\n' \
     'source /opt/ros/humble/setup.bash' \
