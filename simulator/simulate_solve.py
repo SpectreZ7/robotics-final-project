@@ -86,7 +86,8 @@ def seg_obstacle(P, Q, ob):
 
 
 class Scene:
-    def __init__(self, arm, mission):
+    def __init__(self, arm, mission, slop=True):
+        self.slop = slop
         self.arm = arm
         self.obstacles = mission["obstacles"]
         self.padding = mission["padding_cm"]
@@ -96,7 +97,7 @@ class Scene:
         """Smallest gap (cm) between the arm's outline and any obstacle, per pose."""
         enc = np.atleast_2d(np.asarray(enc, float))
         out = np.full(len(enc), np.inf)
-        for P, Q, r in self.arm.capsules(enc, carrying, self.r_obj):
+        for P, Q, r in self.arm.capsules(enc, carrying, self.r_obj, self.slop):
             for ob in self.obstacles:
                 out = np.minimum(out, seg_obstacle(P, Q, ob) - r)
         return out
@@ -209,25 +210,27 @@ class Solver:
         return arm.ik(goal["point_cm"])
 
     def step(self, start, goal, carrying):
-        """-> (waypoints [[e1, e2], ...], "") or (None, reason)."""
+        """-> (waypoints [[e1, e2], ...], "", False) or (None, reason, collision).
+        collision is True when an obstacle (within the safety margin) is what stops the step,
+        False when the goal is out of reach or outside the joint ranges."""
         sc = self.scene
         with_obj = " (carrying the object)" if carrying else ""
         cands, why = self.goal_poses(goal)
         if not cands:
-            return None, why
+            return None, why, False
         gaps = sc.clearance(np.array(cands), carrying)
         cands = [c for c, g in zip(cands, gaps) if g >= sc.padding]
         if not cands:
             return None, "the goal pose is inside the {:.1f} cm safety margin: {:.1f} cm from an obstacle{}".format(
-                sc.padding, float(gaps.max()), with_obj)
+                sc.padding, float(gaps.max()), with_obj), True
         gap0 = float(sc.clearance(start, carrying)[0])
         if gap0 < sc.padding:
             return None, "the start pose is inside the {:.1f} cm safety margin: {:.1f} cm from an obstacle{}".format(
-                sc.padding, gap0, with_obj)
+                sc.padding, gap0, with_obj), True
         cands.sort(key=lambda c: np.abs(np.subtract(c, start)).max())
         for c in cands:                                  # the plain straight move first
             if sc.line_ok(start, c, carrying):
-                return [list(start), c], ""
+                return [list(start), c], "", False
         grid = self.grid(carrying)
         s = grid.attach(start)
         goals = {}
@@ -236,14 +239,14 @@ class Solver:
             if ij is not None:
                 goals.setdefault(ij, k)
         if s is None or not goals:
-            return None, "start or goal is too close to an obstacle to join the {:g} deg grid: try a finer --res".format(self.res)
+            return None, "start or goal is too close to an obstacle to join the {:g} deg grid: try a finer --res".format(self.res), True
         cells, k = grid.search(s, goals)
         if cells is None:
-            return None, "no route around the obstacles{}: start and goal are cut off from each other within the joint ranges".format(with_obj)
+            return None, "no route around the obstacles{}: start and goal are cut off from each other within the joint ranges".format(with_obj), True
         route = shortcut(sc, [list(start)] + [grid.pose(ij) for ij in cells] + [cands[k]], carrying)
         if route is None:
-            return None, "the grid route clips an obstacle between cells: try a finer --res"
-        return route, ""
+            return None, "the grid route clips an obstacle between cells: try a finer --res", True
+        return route, "", False
 
 
 # ----------------------------------------------------------------------------------------
@@ -257,22 +260,29 @@ def resolve_start(arm, mission):
     return (cands[0], "") if cands else (None, "start: " + why)
 
 
-def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05):
-    scene = Scene(arm, mission)
+def slop_margin(arm):
+    """What the slop adds to the outline, cm: (link 1, link 2 at full stretch)."""
+    d1, d2 = arm.slop_rad()
+    reach = float(np.hypot(*arm.uv)) + arm.geometry["tool_extra_cm"]
+    return arm.L1 * d1, (arm.L1 + reach) * d1 + reach * d2
+
+
+def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05, slop=True):
+    scene = Scene(arm, mission, slop)
     solver = Solver(scene, res)
     dps = mission["dps"]
     pose, why = resolve_start(arm, mission)
     steps, t, status = [], 0.0, "ok"
     if pose is None:
-        return {"status": "refused", "reason": why, "steps": [], "duration_s": 0.0}, solver
+        return {"status": "refused", "reason": why, "collision": False, "steps": [], "duration_s": 0.0}, solver
     if not arm.in_range(pose):
         return {"status": "refused", "reason": "start pose {} is outside the ranges {}".format(pose, arm.ranges),
-                "steps": [], "duration_s": 0.0}, solver
+                "collision": False, "steps": [], "duration_s": 0.0}, solver
     for st in mission["steps"]:
-        route, why = solver.step(pose, st["goal"], st["carrying"])
+        route, why, hit = solver.step(pose, st["goal"], st["carrying"])
         rec = {"name": st["name"], "goal": st["goal"], "action": st["action"], "carrying": st["carrying"]}
         if route is None:
-            rec.update(status="refused", reason=why)
+            rec.update(status="refused", reason=why, collision=hit)
             steps.append(rec)
             status = "refused"
             break
@@ -286,7 +296,14 @@ def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05):
         samp = np.vstack(samples) if samples else np.atleast_2d(route[0])
         gap = float(scene.clearance(samp, st["carrying"]).min())
         grab = arm.points(samp)["grab"]
-        rec.update(status="ok", reason="", waypoints=_round(wps), moves=len(route) - 1,
+        spots = {}
+        for s in arm.stalls_hit(samp):
+            key = (s["port"], tuple(s["stopped_at"]))
+            spots[key] = spots.get(key, 0) + 1
+        warnings = ["passes where the real arm stalled: joint {} stopped at [{:.0f}, {:.0f}] ({} time{})".format(
+            port, *stop, n, "" if n == 1 else "s") for (port, stop), n in spots.items()]
+        rec.update(status="ok", reason="", collision=gap < scene.padding,   # re-check of the sampled motion
+                   warnings=warnings, waypoints=_round(wps), moves=len(route) - 1,
                    min_clearance_cm=None if math.isinf(gap) else round(gap, 2),
                    grab_end_cm=_round(grab[-1].tolist()), grab_path_cm=_round(grab[::max(1, len(grab) // 60)].tolist()))
         if "point_cm" in st["goal"]:
@@ -296,6 +313,7 @@ def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05):
         if st["action"]:
             t += gripper_s
     return {"status": status, "reason": "" if status == "ok" else steps[-1]["reason"],
+            "collision": any(s["collision"] for s in steps),
             "steps": steps, "duration_s": round(t, 3)}, solver
 
 
@@ -314,6 +332,7 @@ def report(result):
             lines.append("GO       {:<10} {} move{} to ({:+.1f}, {:+.1f}) deg by t={:.1f} s, {}{}".format(
                 s["name"], s["moves"], "" if s["moves"] == 1 else "s", end[1], end[2], end[0], gap,
                 ", then " + s["action"] if s["action"] else ""))
+            lines += ["  CAUTION {}".format(w) for w in s.get("warnings", [])]
         else:
             lines.append("REFUSED  {:<10} {}".format(s["name"], s["reason"]))
     if result["status"] != "ok" and not result["steps"]:
@@ -344,7 +363,11 @@ def plot(arm, mission, result, solver, path=None, show=False):
 
     tb.set_aspect("equal")
     tb.invert_yaxis()   # as the camera sees it
-    tb.set(xlabel="table x (cm)", ylabel="table y (cm)", title="table: {}".format(mission["name"]))
+    title = "table: {}".format(mission["name"])
+    if solver.scene.slop and arm.slop_deg:
+        title += "\n(arm drawn where the encoders say; planned with its outline widened up to {:.0f} cm for slop)".format(
+            slop_margin(arm)[1])
+    tb.set(xlabel="table x (cm)", ylabel="table y (cm)", title=title)
     pad = mission["padding_cm"]
     for ob in mission["obstacles"]:
         c = np.asarray(ob["center_cm"])
@@ -396,6 +419,8 @@ def main():
     ap.add_argument("--res", type=float, default=1.0, help="joint-space grid step, deg (default 1)")
     ap.add_argument("--dps", type=float, help="joint speed, deg/s (default: the mission's)")
     ap.add_argument("--gripper-s", type=float, default=GRIPPER_S, help="time allowed per open / close")
+    ap.add_argument("--no-slop", action="store_true",
+                    help="plan as if the links were exactly where the encoders say (ignore the measured slop)")
     ap.add_argument("-o", "--output", help="solution file (default simulator/solutions/solution_<time>.json)")
     ap.add_argument("--plot", help="save a picture of the solution (PNG)")
     ap.add_argument("--show", action="store_true", help="open the picture in a window")
@@ -410,16 +435,24 @@ def main():
         mission["dps"] = args.dps
     print(arm.describe())
     print(mt.describe(mission))
+    if arm.slop_deg and not args.no_slop:
+        m1, m2 = slop_margin(arm)
+        print("slop      outline widened by {:.1f} cm (link 1) .. {:.1f} cm (link 2 stretched out), "
+              "on top of the {:.1f} cm padding".format(m1, m2, mission["padding_cm"]))
+    elif arm.slop_deg:
+        print("slop      IGNORED (--no-slop): plans assume the links are where the encoders say")
     print()
 
-    result, solver = solve(arm, mission, args.res, args.gripper_s)
+    result, solver = solve(arm, mission, args.res, args.gripper_s, slop=not args.no_slop)
     print(report(result))
 
     stamp = time.strftime("%Y%m%d_%H%M%S")
     sol = {"format": FORMAT, "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
-           "status": result["status"], "reason": result["reason"], "duration_s": result["duration_s"],
+           "status": result["status"], "reason": result["reason"], "collision": result["collision"],
+           "duration_s": result["duration_s"],
            "mission": mission, "arm": arm.as_dict(), "joint_names": ut.JOINT_NAMES,
            "dps": mission["dps"], "gripper_s": args.gripper_s, "resolution_deg": args.res,
+           "slop_used": bool(arm.slop_deg) and not args.no_slop,
            "steps": result["steps"]}
     out = Path(args.output) if args.output else SOLUTIONS / "solution_{}.json".format(stamp)
     out.parent.mkdir(parents=True, exist_ok=True)

@@ -1,16 +1,16 @@
 {
   "format": "ev3-mission/1",
-  "name": "example: carry the object around the post",
+  "name": "example (Dec 10 arm): object to destination, around a post",
   "start": {"joints_deg": [0, 0]},
   "steps": [
-    {"name": "pick",  "goal": {"point_cm": [50.3, 47.6]}, "then": "close"},
-    {"name": "place", "goal": {"point_cm": [6.3, 28.5]},  "then": "open"},
+    {"name": "pick",  "goal": {"point_cm": [55.4, 46.2]}, "then": "close"},
+    {"name": "place", "goal": {"point_cm": [27.8, 59.3]}, "then": "open"},
     {"name": "home",  "goal": {"joints_deg": [0, 0]}}
   ],
   "object": {"radius_cm": 3.0},
   "padding_cm": 3.0,
   "dps": 30,
   "obstacles": [
-    {"name": "post", "type": "box", "center_cm": [22.0, 53.0], "size_cm": [4.0, 4.0], "height_cm": 10, "yaw_deg": 0}
+    {"name": "post", "type": "box", "center_cm": [42.0, 74.0], "size_cm": [4.0, 4.0], "height_cm": 10, "yaw_deg": 0}
   ]
 }

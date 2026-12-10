@@ -51,9 +51,33 @@ def load_solution(path):
     sol = json.loads(Path(path).read_text())
     if sol.get("format") != "ev3-solution/1":
         raise SystemExit("{} is not an ev3-solution/1 file".format(path))
-    if sol["status"] != "ok":
-        raise SystemExit("{} was REFUSED ({}): nothing to export".format(path, sol.get("reason")))
     return sol
+
+
+def collision_verdict(sol):
+    """Did the simulation find a collision? -> (True/False, detail lines).
+    A collision = some part of the arm (or the carried object) would come closer to an
+    obstacle than the mission's safety margin. Out of reach / outside the joint ranges is
+    a refusal, but not a collision."""
+    pad = sol["mission"]["padding_cm"]
+    hit = []
+    for s in sol["steps"]:
+        if "collision" in s:
+            collided = s["collision"]
+        else:   # solution written before the collision flag existed
+            collided = s["status"] != "ok" and ("safety margin" in s["reason"] or "obstacle" in s["reason"])
+        if collided:
+            hit.append("step {}: {}".format(s["name"], s["reason"] or "the simulated motion comes closer than "
+                                            "{:.1f} cm to an obstacle".format(pad)))
+    if hit:
+        return True, hit
+    gaps = [s["min_clearance_cm"] for s in sol["steps"] if s.get("min_clearance_cm") is not None]
+    if not sol["mission"]["obstacles"]:
+        return False, ["no obstacles in the mission"]
+    slop = (", outline widened for the joints' slop" if sol.get("slop_used")
+            else ", slop NOT included" if sol["arm"].get("slop_deg") else "")
+    return False, ["closest the arm gets to an obstacle: {:.1f} cm (safety margin {:.1f} cm{})".format(min(gaps), pad, slop)
+                   if gaps else "no simulated motion to check"]
 
 
 def robot_plan(sol, settle_s=5.0):
@@ -142,12 +166,21 @@ def main():
     path = Path(args.solution) if args.solution else newest_solution()
     sol = load_solution(path)
     print("solution", path, "--", sol["mission"]["name"], "--", "{:.1f} s".format(sol["duration_s"]))
+    collided, detail = collision_verdict(sol)
+    print("Collision detected" if collided else "Collision not detected")
+    for line in detail:
+        print("  " + line)
+    if sol["status"] != "ok":
+        raise SystemExit("REFUSED ({}): nothing to export".format(sol.get("reason")))
 
     plan = robot_plan(sol)
     moves = sum(op["op"] == "move_many" for op in plan["ops"])
     grips = sum(op["op"] == "gripper" for op in plan["ops"])
     write(args.plan_out or EXPORTS / "robot_plan_{}.json".format(time.strftime("%Y%m%d_%H%M%S")), plan)
     print("  {} moves, {} gripper actions, start at {} (encoder deg; home = 0, 0)".format(moves, grips, plan["start_deg"]))
+    for s in sol["steps"]:
+        for w in s.get("warnings", []):
+            print("  caution, step {}: {}".format(s["name"], w))
     if plan["gripper_port"] is None and grips:
         print("  warning: config/gripper.json not found: calibrate with lab/gripper_jog.py")
 

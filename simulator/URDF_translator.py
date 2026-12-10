@@ -3,10 +3,25 @@
 geometry that mission_translator.py, simulate_solve.py and simulate_export.py share.
 
     python simulator/URDF_translator.py                      # -> simulator/generated/ev3_arm.urdf
+    python simulator/URDF_translator.py --sync               # copy the robot's arm into simulator/generated/
     python simulator/URDF_translator.py --check              # print the body, write nothing
     python simulator/URDF_translator.py --model data/arm_model_bad_fit_20261204_1621.json -o /tmp/arm.urdf
 
-config/arm_model.json is written by lab/camera_pick_place.py (knowthyself.arm_model.Arm.save).
+Where the arm's parameters come from (first one found):
+  1. --model FILE
+  2. config/arm_model.json: the arm as it is now, written by lab/camera_pick_place.py each
+     time the arm learns its body (Dec 10: shoulder D, elbow B, links 14.3 / 14.4 cm)
+  3. simulator/generated/arm_model.json: the simulator's copy of 2, made by --sync, so the
+     Docker container (which only sees simulator/) simulates the same arm. Re-run --sync
+     after the arm learns again.
+Besides the body, the simulator uses two things the robot measured:
+  - slop (info.slop_deg): how far each link can sit from where its encoder says (dead band
+    between motor and link; Dec 10: 18 / 17 deg wide). The arm's outline is widened by what
+    half of that band can move each part, so plans keep clear even when the links are off.
+  - stalls: where a joint stalled in the runs that used this body (data/camera_pick_place_*).
+    A stall is a caution spot, not a new joint limit (Dec 4: the elbow stalled at ~122 with
+    the shoulder at -9 three times, then got through on the 4th try, and reached 126-150 at
+    other shoulder angles): simulate_solve.py warns when a route passes one.
 The joint ranges come from that file too (info.ranges); --shoulder / --elbow override them.
 Sizes the camera cannot see (link widths, how far the jaws stick out) are in GEOMETRY below;
 override any of them in config/arm_geometry.json, e.g. {"link2_width_cm": 7.0}.
@@ -23,6 +38,7 @@ Conventions used by all the simulator scripts:
 import argparse
 import json
 import math
+import re
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -32,8 +48,13 @@ import numpy as np
 SIM = Path(__file__).resolve().parent
 ROOT = SIM.parent
 MODEL_FILE = ROOT / "config" / "arm_model.json"
+GENERATED_MODEL = SIM / "generated" / "arm_model.json"
+DATA = ROOT / "data"
 GEOMETRY_FILE = ROOT / "config" / "arm_geometry.json"
 URDF_OUT = SIM / "generated" / "ev3_arm.urdf"
+STALL_WINDOW_DEG = 10.0  # a recorded stall covers the other joint within this many degrees...
+STALL_MARGIN_DEG = 2.0   # ...and the stalled joint from this short of where it stopped onwards
+SLOP_SHARE = 0.5         # a link sits up to this share of its measured slop band to either side
 JOINT_NAMES = ["joint1", "joint2"]   # same names as the MoveIt config / ev3/main.py
 
 GEOMETRY = {
@@ -65,8 +86,11 @@ class SimArm:
     tool_uv: list = None    # grab point in link 2's frame (cm); None = not taught
     ranges: list = None     # [[lo, hi], [lo, hi]] allowed encoder degrees
     ports: list = None      # real motor ports, shoulder first
+    stalls: list = None     # where the real arm stalled: [{"port", "target", "stopped_at", "file"}]
+    slop_deg: list = None   # measured dead band per joint, deg (full width)
     geometry: dict = field(default_factory=lambda: dict(GEOMETRY))
     source: str = ""
+    saved: str = None       # when the robot learned this body
     rms_cm: float = None
 
     # -- forward model (same equations as knowthyself.arm_model / selfmodel) --------------
@@ -90,8 +114,15 @@ class SimArm:
         tip = elbow + self.L2 * np.c_[np.cos(a2), np.sin(a2)]
         return {"base": base, "elbow": elbow, "tip": tip, "grab": grab, "a1": a1, "a2": a2}
 
-    def capsules(self, enc, carrying=False, object_radius_cm=0.0):
-        """The arm's outline seen from above: list of (start (N,2), end (N,2), radius cm)."""
+    def slop_rad(self):
+        """How far each joint can be off its encoder reading, either way (rad)."""
+        return [math.radians(SLOP_SHARE * v) for v in (self.slop_deg or [0.0, 0.0])]
+
+    def capsules(self, enc, carrying=False, object_radius_cm=0.0, slop=True):
+        """The arm's outline seen from above: list of (start (N,2), end (N,2), radius cm (N,)).
+        slop: widen each part by how far the joints' slop can move it (a point at distance r
+        from a joint moves r * angle): link 1 by L1 * d1, link 2 by its far end's distance from
+        the shoulder * d1 + its length * d2, the carried object likewise."""
         p = self.points(enc)
         g = self.geometry
         n = len(p["elbow"])
@@ -99,10 +130,14 @@ class SimArm:
         reach = float(np.hypot(*uv)) + g["tool_extra_cm"]
         th = p["a2"] + math.atan2(uv[1], uv[0])
         end = p["elbow"] + reach * np.c_[np.cos(th), np.sin(th)]
-        caps = [(np.broadcast_to(p["base"], (n, 2)), p["elbow"], g["link1_width_cm"] / 2),
-                (p["elbow"], end, g["link2_width_cm"] / 2)]
+        base = np.broadcast_to(p["base"], (n, 2))
+        d1, d2 = self.slop_rad() if slop else (0.0, 0.0)
+        r1 = np.full(n, g["link1_width_cm"] / 2 + self.L1 * d1)
+        r2 = g["link2_width_cm"] / 2 + np.maximum(self.L1 * d1, np.hypot(*(end - base).T) * d1 + reach * d2)
+        caps = [(base, p["elbow"], r1), (p["elbow"], end, r2)]
         if carrying and object_radius_cm > 0:
-            caps.append((p["grab"], p["grab"], object_radius_cm))
+            r3 = object_radius_cm + np.hypot(*(p["grab"] - base).T) * d1 + float(np.hypot(*uv)) * d2
+            caps.append((p["grab"], p["grab"], r3))
         return caps
 
     # -- inverse --------------------------------------------------------------------------
@@ -150,6 +185,23 @@ class SimArm:
                for name, v, (lo, hi), o in zip(("shoulder", "elbow"), near, self.ranges, over(near)) if o > 0]
         return [], "outside the joint ranges: would need " + " and ".join(why)
 
+    def stalls_hit(self, enc):
+        """Recorded stall spots the poses `enc` (N,2) pass through: the other joint within
+        STALL_WINDOW_DEG of where it was, the stalled joint at or past the stop."""
+        e = np.atleast_2d(np.asarray(enc, float))
+        hits = []
+        for s in self.stalls or []:
+            if s["port"] not in self.ports:
+                continue
+            k = self.ports.index(s["port"])
+            o = 1 - k
+            stop, target = s["stopped_at"], s["target"]
+            way = 1.0 if target[k] > stop[k] else -1.0
+            if np.any((np.abs(e[:, o] - stop[o]) <= STALL_WINDOW_DEG)
+                      & (way * (e[:, k] - stop[k]) >= -STALL_MARGIN_DEG)):
+                hits.append(s)
+        return hits
+
     # -- misc -----------------------------------------------------------------------------
     def as_dict(self):
         return asdict(self)
@@ -165,17 +217,34 @@ class SimArm:
             "reach     {:.1f}..{:.1f} cm from the shoulder".format(abs(self.L1 - np.hypot(*uv)), self.L1 + np.hypot(*uv)),
             "ranges    shoulder {:.0f}..{:.0f}, elbow {:.0f}..{:.0f} encoder deg".format(*self.ranges[0], *self.ranges[1]),
             "motors    directions {:+d}/{:+d}, gears {:g}/{:g}".format(self.s1, self.s2, self.g1, self.g2),
+            "slop      {}".format("shoulder {:.0f}, elbow {:.0f} deg wide: the outline is widened by +/- half".format(
+                *self.slop_deg) if self.slop_deg else "not measured (outline not widened)"),
+            "stalls    {}".format("{} recorded (caution spots)".format(len(self.stalls)) if self.stalls else "none recorded"),
         ]
+        if self.saved:
+            lines.insert(1, "learned   {}".format(self.saved))
         return "\n".join(lines)
 
 
+def model_path(model=None):
+    """The arm parameters to use: --model, else config/arm_model.json, else the simulator's copy."""
+    if model:
+        return Path(model)
+    for p in (MODEL_FILE, GENERATED_MODEL):
+        if p.exists():
+            return p
+    raise FileNotFoundError("no arm parameters: neither {} nor {} exists. Run "
+                            "lab/camera_pick_place.py (the arm learns its body), then "
+                            "'python simulator/URDF_translator.py --sync', "
+                            "or pass --model".format(MODEL_FILE, GENERATED_MODEL))
+
+
 def load_arm(model=None, geometry=None, ranges=None):
-    """config/arm_model.json (or `model`) -> SimArm. ranges [[lo, hi], [lo, hi]] overrides
+    """Arm parameters (see model_path) -> SimArm. ranges [[lo, hi], [lo, hi]] overrides
     the ranges stored in the model."""
-    path = Path(model) if model else MODEL_FILE
+    path = model_path(model)
     if not path.exists():
-        raise FileNotFoundError("no learned body at {}: run lab/camera_pick_place.py first "
-                                "(it saves config/arm_model.json), or pass --model".format(path))
+        raise FileNotFoundError("no arm parameters at {}".format(path))
     d = json.loads(path.read_text())
     b = d["body"]
     info = d.get("info") or {}
@@ -197,8 +266,64 @@ def load_arm(model=None, geometry=None, ranges=None):
                   s1=int(d.get("s1", 1)), s2=int(d.get("s2", 1)),
                   g1=float(b.get("g1", 1.0)), g2=float(b.get("g2", 1.0)),
                   tool_uv=d.get("tool_uv"), ranges=[[float(lo), float(hi)] for lo, hi in rng],
-                  ports=list(d.get("joints") or ["D", "C"]), geometry=geo,
-                  source=str(path), rms_cm=info.get("rms_cm"))
+                  ports=list(d.get("joints") or ["D", "C"]),
+                  stalls=info["stalls"] if "stalls" in info else find_stalls(d),
+                  slop_deg=info.get("slop_deg"), geometry=geo,
+                  source=str(path), saved=d.get("saved"), rms_cm=info.get("rms_cm"))
+
+
+# ----------------------------------------------------------------------------------------
+# Arm parameters from the recorded runs in data/
+# ----------------------------------------------------------------------------------------
+_STALL = re.compile(r"joint ([A-D](?:,[A-D])*) STALLED on the way to \[([-\d.e]+), ([-\d.e]+)\] "
+                    r"\(stopped at \[(-?[\d.]+), (-?[\d.]+)\]")
+
+
+def _stamp(f):
+    """data/camera_pick_place_20261210_193004.json -> '20261210_193004' (sorts by time)."""
+    return Path(f).stem.rsplit("_", 2)[-2] + "_" + Path(f).stem.rsplit("_", 1)[-1]
+
+
+def find_stalls(model, data_dir=DATA):
+    """Joint stalls in the recorded runs that used this body: from the run in which it was
+    learned (the last learning run before model["saved"]) until the next learning run."""
+    files = sorted(Path(data_dir).glob("camera_pick_place_*.json"), key=_stamp)
+    if not files or not model.get("saved"):
+        return []
+    saved = model["saved"].replace("-", "").replace(":", "").replace(" ", "_")
+    recs = [(f, json.loads(f.read_text())) for f in files]
+    learned = [i for i, (f, r) in enumerate(recs) if (r.get("learn") or {}).get("poses") and _stamp(f) <= saved]
+    first = learned[-1] if learned else next((i for i, (f, _) in enumerate(recs) if _stamp(f) >= saved), len(recs))
+    joints = model.get("joints")
+    stalls = []
+    for i, (f, r) in enumerate(recs[first:], first):
+        if i > first and (r.get("learn") or {}).get("poses"):
+            break                                    # a new body from here on
+        if joints and (r.get("args") or {}).get("joints", joints) != joints:
+            continue
+        for run in r.get("runs") or []:
+            m = _STALL.search(run.get("blocked") or "")
+            if not m:
+                continue
+            target = [float(m.group(2)), float(m.group(3))]
+            stopped = [float(m.group(4)), float(m.group(5))]
+            for port in m.group(1).split(","):
+                stalls.append({"file": f.name, "port": port, "target": target, "stopped_at": stopped})
+    return stalls
+
+
+def sync_from_robot(config=MODEL_FILE, out=GENERATED_MODEL):
+    """Copy the robot's arm (config/arm_model.json) + its recorded stalls into the simulator."""
+    config = Path(config)
+    if not config.exists():
+        raise FileNotFoundError("{} does not exist: let the arm learn its body with lab/camera_pick_place.py".format(config))
+    model = json.loads(config.read_text())
+    model.setdefault("info", {})["stalls"] = find_stalls(model)
+    model["info"]["synced_from"] = str(config.relative_to(ROOT) if config.is_relative_to(ROOT) else config)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(model, indent=2))
+    return model, out
 
 
 # ----------------------------------------------------------------------------------------
@@ -322,7 +447,20 @@ def main():
     ap.add_argument("--table-z", choices=("down", "up"), default="down",
                     help="direction of the table frame's z (down unless the camera image is mirrored)")
     ap.add_argument("--check", action="store_true", help="only print the body")
+    ap.add_argument("--sync", action="store_true",
+                    help="copy the robot's arm (config/arm_model.json) and its recorded stalls into "
+                         "simulator/generated/arm_model.json, then use that copy")
     args = ap.parse_args()
+    if args.sync:
+        try:
+            model, out = sync_from_robot(args.model or MODEL_FILE)
+        except (FileNotFoundError, ValueError) as e:
+            raise SystemExit("error: {}".format(e))
+        print("synced the arm learned {} -> {}".format(model.get("saved"), out))
+        for st in model["info"]["stalls"]:
+            print("  stall in {}: joint {} stopped at {} on the way to [{:.0f}, {:.0f}] (caution spot)".format(
+                st["file"], st["port"], st["stopped_at"], *st["target"]))
+        args.model = str(out)
     arm = arm_from_args(args)
     print(arm.describe())
     if args.check:
