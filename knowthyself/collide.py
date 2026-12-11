@@ -250,24 +250,29 @@ class Grid:
         return None
 
 
-def bounds(chain, shift=None):
-    """The joint ranges in joint angles (rad); shift: how far the links sit from their
-    encoders now (seen - model), which moves the angles the encoder ranges allow."""
+def bounds(chain):
+    """The angles (rad) each link can really be put at: the encoder range less the slop at
+    each end. Driven down to the bottom of its range, a link sits |h| above the motor's
+    angle there (pushed down, it trails); only coming up does it get below that, and it
+    cannot come up from below the bottom. Where it sits in its slop just now does not
+    matter: the plan may turn it either way. (Shifting the range by where it sat let plans
+    go past the end on a turn-round -- sim: "a joint would run out of range", 4 times over.)"""
     lo, hi = chain.q_bounds()
-    if shift is not None:
-        lo, hi = lo + shift, hi + shift
-    return lo, hi
+    h = np.abs(np.asarray(chain.info.get("half_slop_rad") or [0.0] * chain.n, float))
+    lo2, hi2 = lo + h, hi - h
+    mid = (lo + hi) / 2
+    return np.where(lo2 < hi2, lo2, mid), np.where(lo2 < hi2, hi2, mid)
 
 
-def goal_poses(chain, target, q_near, shift=None, n_seeds=40, rng=0):
+def goal_poses(chain, target, q_near, n_seeds=40, rng=0):
     """Distinct joint poses that put the grab point on target (a 2-joint arm has up to two,
     elbow left and right; more joints, a whole family: a spread of them)."""
-    lo, hi = bounds(chain, shift)
+    lo, hi = bounds(chain)
     g = np.random.default_rng(rng)
     seeds = [q_near] + [g.uniform(lo, hi) for _ in range(n_seeds)]
     out = []
     for s in seeds:
-        q, why = chain.solve(target, s, n_starts=0, shift=shift)
+        q, why = chain.solve(target, s, n_starts=0)
         if q is None:
             continue
         if np.any(q < lo - 1e-6) or np.any(q > hi + 1e-6):
@@ -277,13 +282,15 @@ def goal_poses(chain, target, q_near, shift=None, n_seeds=40, rng=0):
     return out
 
 
-def plan(body, obstacles, q_start, target, margin=1.5, carrying=False, shift=None, res_deg=4.0):
+def plan(body, obstacles, q_start, target, margin=1.5, carrying=False, res_deg=2.0):
     """Joint-space waypoints from q_start to a pose with the grab point on target, the body
     `margin` cm clear of every obstacle all the way, inside the joint ranges. Returns
-    (waypoints, "") or (None, why). shift: as in bounds()."""
-    lo, hi = bounds(body.chain, shift)
+    (waypoints, "") or (None, why). q_start: where the camera sees the links. res_deg: the finest grid tried;
+    Grid makes it coarser to keep the cell count down (2 joints stay at 2 deg -- at 4 the
+    sim's 2-joint arm missed 2 of 3 ways round; 3 joints end up near 4)."""
+    lo, hi = bounds(body.chain)
     q_start = np.clip(np.asarray(q_start, float), lo, hi)
-    goals = goal_poses(body.chain, target, q_start, shift)
+    goals = goal_poses(body.chain, target, q_start)
     if not goals:
         return None, "out of reach inside the joint ranges"
     clear = body.clearance(np.array(goals), obstacles, carrying)

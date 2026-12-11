@@ -29,12 +29,23 @@ Steps:
   6. fetch      object (marker 31) -> destination (marker 12), corrected by the camera; a
                 stuck joint is planned round; after closing it pulls back and the camera
                 checks the object came along (else tries again)
+Obstacles: any other marker on the table is on top of an obstacle (--obstacle-height 12,
+footprint --obstacle-length 16.5 x --obstacle-depth 3 cm; markers within one length of each
+other are one obstacle). The arm plans round it in joint space with its whole learned body
+(links --link-radius 3.5 cm either side of the line through its joints, jaws --jaw-cm 3 past
+the grab point, the carried object --object-radius 3.5), --margin 1.5 cm clear, and
+refuses if there is no way. --no-avoid: ignore obstacles.
+The camera window is live all the time. At "6)" it shows where the object can go for the
+arm just learned (green; amber: in reach but not clear of the obstacle from where the arm
+is), saved in data/reach_<arm>_<time>_camera.png / _top.png; s in the window saves it.
+lab/reach_map.py shows the same for every arm learned so far, side by side.
 Ctrl-C brakes everything. Results: data/chain_pick_place_<time>.json.
 """
 import argparse
 import json
 import math
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -48,6 +59,7 @@ from knowthyself import gripper as gripper_mod  # noqa: E402
 from knowthyself.brick_client import Brick  # noqa: E402
 from knowthyself.covered import CoveredFinder  # noqa: E402
 from knowthyself import collide  # noqa: E402
+from knowthyself import reachmap  # noqa: E402
 import robot_test as rt  # noqa: E402
 import camera_pick_place as cpp  # noqa: E402  (Camera window, constants)
 
@@ -81,35 +93,134 @@ class PoseCamera(cpp.Camera):
         self.last = {}                      # last pose of each marker (where to look first)
         self.covered = set()                # ids found under a cable in the last look
         self.find_covered = False           # off by default: it slows every look (--find-covered)
+        # The window is LIVE: a thread reads every frame and draws it with whatever was last
+        # asked for (it used to be drawn only when the code looked, so it froze at every
+        # prompt -- "laggy", "Not Responding"). Looks take the newest frames from it.
+        self.overlay = self.overlay_mask = None     # e.g. where the object can go: made once
+        self.overlay_lines, self.legend = [], []
+        self.obstacles = []
+        self._obstacle_px = (None, [])
+        self._annot = {"extra": [], "text": "", "dots": [], "path": None}
+        self._marks = (None, None, [])              # last look: marker corners, ids, covered quads
+        self.keys = []                              # keys pressed in the window
+        self.shown = None
+        self._cond = threading.Condition()
+        self._latest, self._count = None, 0
+        self._running = True
+        self._thread = threading.Thread(target=self._live, daemon=True)
+        self._thread.start()
 
-    def show(self, extra=(), text="", dots=(), path=None, **_):
-        """The live window: obstacles (red), a planned path (yellow), labelled points, and
-        self.overlay (an image made once, e.g. where the object can go) blended on top."""
-        if self.frame is None:
-            return
-        img = self.frame.copy()
-        if getattr(self, "overlay", None) is not None and self.overlay.shape == img.shape:
-            m = self.overlay_mask
-            img[m] = (0.55 * img[m] + 0.45 * self.overlay[m]).astype(np.uint8)
-        h = self.planes.h1
-        for ob in getattr(self, "obstacles", []):
-            poly = np.array([self.planes.to_px(c, h) for c in ob.outline()], np.int32)
+    # the live window --------------------------------------------------------------
+    def _live(self):
+        drawn = 0.0
+        while self._running:
+            ok, frame = self.cap.read()
+            if not ok:
+                time.sleep(0.02)
+                continue
+            with self._cond:
+                self._latest, self._count = frame, self._count + 1
+                self._cond.notify_all()
+            if time.time() - drawn < 0.05:          # draw at most 20 times a second
+                continue
+            drawn = time.time()
+            try:
+                img = self.compose(frame)
+            except Exception as e:                  # never let a drawing slip stop the camera
+                img = frame
+                cv2.putText(img, "(drawing: {})".format(e)[:90], (10, 700), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 255), 1)
+            self.shown = img
+            cv2.imshow(cpp.WINDOW, img)
+            k = cv2.waitKey(1) & 0xFF
+            if k == ord("s"):
+                path = ROOT / "data" / time.strftime("snap_%Y%m%d_%H%M%S.png")
+                cv2.imwrite(str(path), img)
+                print("\n   (window saved: {})".format(path.relative_to(ROOT)))
+            elif k != 255:
+                self.keys.append(chr(k))
+        cv2.destroyAllWindows()
+
+    def frames(self, n, skip=1):
+        """The next n frames from the camera, after skip more (the one being taken when
+        asked may have started before the arm stopped)."""
+        out = []
+        deadline = time.time() + 3.0 + 0.2 * n
+        with self._cond:
+            seen = self._count
+            while len(out) < n and time.time() < deadline:
+                self._cond.wait(timeout=0.5)
+                if self._count == seen:
+                    continue
+                seen = self._count
+                if skip > 0:
+                    skip -= 1
+                    continue
+                out.append(self._latest)
+        return out
+
+    def compose(self, frame):
+        img = frame.copy()
+        if self.overlay is not None and self.overlay.shape == img.shape:
+            blend = cv2.addWeighted(img, 0.55, self.overlay, 0.45, 0)
+            np.copyto(img, blend, where=self.overlay_mask[..., None])
+            for c, colour in self.overlay_lines:
+                cv2.drawContours(img, [c], -1, colour, 2)
+        corners, ids, quads = self._marks
+        if ids is not None and len(ids):
+            cv2.aruco.drawDetectedMarkers(img, corners, ids)
+        for quad, label in quads:
+            cv2.polylines(img, [quad], True, (0, 165, 255), 2)
+            cv2.putText(img, label, tuple(int(v) for v in quad[0, 0]), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 165, 255), 1)
+        if self._obstacle_px[0] is not self.obstacles:        # projected once per change
+            self._obstacle_px = (self.obstacles, [np.array([self.planes.to_px(c, self.planes.h1) for c in ob.outline()],
+                                                           np.int32) for ob in self.obstacles])
+        for poly in self._obstacle_px[1]:
             cv2.polylines(img, [poly], True, (0, 0, 255), 2)
-        if path is not None and len(path) > 1:
-            pts = np.array([self.planes.to_px(c, h) for c in path], np.int32)
-            cv2.polylines(img, [pts], False, (0, 255, 255), 2)
-        for cm in dots:
-            c = tuple(int(round(v)) for v in self.planes.to_px(cm, 0.0))
+        a = self._annot
+        if a["path"] is not None:
+            cv2.polylines(img, [a["path"]], False, (0, 255, 255), 2)
+        for c in a["dots"]:
             cv2.circle(img, c, 3, (0, 255, 0), -1)
-        for label, cm, hh, colour in extra:
-            c = tuple(int(round(v)) for v in self.planes.to_px(cm, hh))
+        for label, c, colour in a["extra"]:
             cv2.circle(img, c, 9, colour, 2)
             cv2.putText(img, label, (c[0] + 10, c[1] - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.5, colour, 1)
-        if text:
-            cv2.putText(img, text, (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
-        self.shown = img
-        cv2.imshow(cpp.WINDOW, img)
-        cv2.waitKey(1)
+        y = 28
+        for line, colour in ([(a["text"], (0, 255, 0))] if a["text"] else []) + [(t, (255, 255, 255)) for t in self.legend]:
+            cv2.putText(img, line, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4, cv2.LINE_AA)
+            cv2.putText(img, line, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, colour, 2, cv2.LINE_AA)
+            y += 30
+        return img
+
+    def show(self, extra=(), text="", dots=(), path=None, **_):
+        """What the live window draws from now on: a planned path (yellow), labelled
+        points, a line of text; obstacles (red) and self.overlay always."""
+        px = lambda cm, h: tuple(int(round(v)) for v in self.planes.to_px(cm, h))  # noqa: E731
+        self._annot = {
+            "extra": [(label, px(cm, hh), colour) for label, cm, hh, colour in extra],
+            "text": text,
+            "dots": [px(cm, 0.0) for cm in dots],
+            "path": (np.array([px(c, self.planes.h1) for c in path], np.int32)
+                     if path is not None and len(path) > 1 else None)}
+
+    def set_reach(self, region):
+        """Where the object can go (knowthyself/reachmap.Region), on the table in the window."""
+        if region is None:
+            self.overlay = self.overlay_mask = None
+            self.overlay_lines, self.legend = [], []
+            return
+        shape = self._latest.shape if self._latest is not None else (720, 1280, 3)
+        img, mask, lines = reachmap.overlay(region, self.planes, size=(shape[1], shape[0]))
+        self.overlay_mask, self.overlay_lines = mask, lines
+        self.overlay = img
+        self.legend = reachmap.legend(region)
+
+    def look(self, n=8, heights=None):
+        return {i: p[:2] for i, p in self.look_poses(n, heights).items()}
+
+    def close(self):
+        self._running = False
+        self._thread.join(timeout=2)
+        self.cap.release()
 
     def height(self, mid, heights=None):
         h = (heights or {}).get(mid)
@@ -119,13 +230,9 @@ class PoseCamera(cpp.Camera):
 
     def look_poses(self, n=8, heights=None):
         """{id: (x, y, heading)} in table cm / rad, from the median corners over n frames."""
-        for _ in range(3):
-            self.cap.read()
         seen, frame_ids = {}, {}
-        for _ in range(n):
-            ok, frame = self.cap.read()
-            if not ok:
-                continue
+        drawn = (None, None)
+        for frame in self.frames(n):
             self.frame = frame
             _, corners, ids = vision.detect(self.det, frame)
             frame_ids = {}
@@ -135,7 +242,8 @@ class PoseCamera(cpp.Camera):
                 c = np.asarray(c, float).reshape(4, 2)
                 seen.setdefault(int(i), []).append(c)
                 frame_ids[int(i)] = c
-            cv2.aruco.drawDetectedMarkers(self.frame, corners, ids)
+            drawn = (corners, ids)
+        quads = []
         out = {}
         for mid, cs in seen.items():
             if len(cs) < max(2, n // 3):
@@ -158,9 +266,8 @@ class PoseCamera(cpp.Camera):
                     quad = cv2.perspectiveTransform(np.array([[[0, 0], [1, 0], [1, 1], [0, 1]]], np.float32) *
                                                     self.finder.template(mid)[0].shape[0],
                                                     self.finder.warp(mid, pose, h).astype(np.float32))
-                    cv2.polylines(self.frame, [quad.astype(np.int32)], True, (0, 165, 255), 2)
-                    cv2.putText(self.frame, "{} (covered)".format(mid), tuple(int(v) for v in quad[0, 0]),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 165, 255), 1)
+                    quads.append((quad.astype(np.int32), "{} (covered)".format(mid)))
+        self._marks = (drawn[0], drawn[1], quads)
         self.last.update(out)
         return out
 
@@ -477,6 +584,7 @@ def go(brick, cam, model, target, dps, label, correct=True, carrying=None, heigh
         if new is None:
             print("   ({}: correction not possible: {})".format(label, why))
             break
+        q_now = q_new = None
         if AVOID["obstacles"]:
             q_now = seen_q(model, poses, enc)
             q_new = q_now + (np.asarray(new, float) - np.asarray(enc, float)) * model.slope * ch.DEG
@@ -488,7 +596,16 @@ def go(brick, cam, model, target, dps, label, correct=True, carrying=None, heigh
             label, what, err, "" if slip is None else " (joints {} deg from their encoders)".format(
                 " / ".join("{:+.0f}".format(s) for s in slip)),
             " as far as it goes: " + why if why else ""))
-        move_replan(brick, model, new, dps)
+        if q_now is None:
+            move_replan(brick, model, new, dps)
+        else:
+            # near an obstacle: in steps, slop taken up, watched (one plain move: the
+            # joints' slop and kick-back took the Dec 10-like sim arm 0.9 cm into the wall)
+            why = follow(brick, cam, model, q_now, q_new, dps, carrying is not None, heights,
+                         AVOID["margin"] / 2)
+            if why:
+                print("   ({}: stopped correcting: {})".format(label, why))
+                break
     return err
 
 
@@ -496,7 +613,7 @@ def go(brick, cam, model, target, dps, label, correct=True, carrying=None, heigh
 # Obstacles: plan round them, move waypoint by waypoint, look at each one
 # ----------------------------------------------------------------------------
 AVOID = {"obstacles": [], "body": None, "margin": 1.5}
-REPLANS_AROUND = 4
+REPLANS_AROUND = 6
 
 
 def update_obstacles(cam, heights, not_obstacles, known, args):
@@ -526,16 +643,54 @@ def clear_way(cam, brick, model, obj, dest, heights):
     body, obs, margin = AVOID["body"], AVOID["obstacles"], AVOID["margin"]
     enc = encoders(brick, model.joints)
     q = seen_q(model, cam.look_poses(heights=heights), enc)
-    shift = q - model.q_from_enc(enc)
-    p1, why = collide.plan(body, obs, q, obj, margin, False, shift)
+    p1, why = collide.plan(body, obs, q, obj, margin, False)
     if p1 is None:
         return [("object", why)]
-    p2, why = collide.plan(body, obs, p1[-1], dest, margin, True, shift)
+    p2, why = collide.plan(body, obs, p1[-1], dest, margin, True)
     if p2 is None:
         return [("destination (carrying the object)", why)]
     print("   clear of the obstacle: {} waypoint(s) to the object, {} on to the destination".format(
         len(p1) - 2, len(p2) - 2))
     return []
+
+
+class ReachView:
+    """Keeps the window's "where the object can go" up to date for this arm: worked out
+    again, in the background (with an obstacle a 3-joint arm takes several seconds), when
+    the obstacles move; each new one also saved for slides, as seen by the camera and from
+    above (data/reach_<arm>_<time>_camera.png, _top.png)."""
+
+    def __init__(self, cam, table_cm):
+        self.cam, self.table = cam, table_cm
+        self.key = None
+        self.region = None
+
+    def update(self, model, obstacles, q_now, body, margin):
+        key = (tuple(model.markers), tuple((o.ids, tuple(np.round(o.a)), tuple(np.round(o.b))) for o in obstacles))
+        if key == self.key:
+            return
+        self.key = key
+        if obstacles:
+            print("   (working out where the object can go now, round the obstacle: a few seconds)")
+
+        def work():
+            region = reachmap.Region(model, obstacles, q_now=q_now, body=body, margin=margin)
+            if self.key != key:          # the obstacles moved again meanwhile
+                return
+            self.region = region
+            self.cam.set_reach(region)
+            stem = ROOT / "data" / "reach_{}_{}".format("-".join(map(str, model.markers)), time.strftime("%Y%m%d_%H%M%S"))
+            try:
+                time.sleep(0.2)
+                if self.cam._latest is not None:
+                    cv2.imwrite(str(stem) + "_camera.png", self.cam.compose(self.cam._latest))
+                cv2.imwrite(str(stem) + "_top.png", reachmap.top_view([region], table=self.table, obstacles=obstacles))
+                saved = ", saved as {}_camera.png / _top.png".format(stem.relative_to(ROOT))
+            except Exception as e:      # a picture not saved is no reason to stop
+                saved = " (pictures not saved: {})".format(e)
+            print("\n   where the object can go: {}{}".format(reachmap.legend(region)[0], saved))
+
+        threading.Thread(target=work, daemon=True).start()
 
 
 def seen_q(model, poses, enc):
@@ -547,18 +702,70 @@ def seen_q(model, poses, enc):
     return model.q_seen(poses, near=qm, fill=qm)
 
 
-def take_up_slop(model, dq):
+def take_up_slop(model, dq, sits=None):
     """Motor degrees that turn the links by dq (rad), slop included: a joint turning back
-    the way it came first has to cross its whole dead band before the link moves at all
-    (the learned slop; angle = slope*enc + offset - h*direction). Without this, that link
-    stays put while the others go on, and the arm leaves the planned path -- by up to the
-    slop, far more than any margin (sim: into the wall)."""
+    the way it came first has to cross its dead band before the link moves at all (the
+    learned slop; angle = slope*enc + offset - h*direction). Without this, that link stays
+    put while the others go on, and the arm leaves the planned path -- by up to the slop,
+    far more than any margin (sim: into the wall).
+    sits: where each link sits in its dead band, seen - q_from_enc(enc) (rad), from a look
+    just now. Better than the way the motor last turned: a short move back leaves the link
+    part way across (sim: LAST_DIR said "pushing", the shoulder sat mid-band and stayed put
+    for 5 deg while the elbow swung into the wall)."""
     dq = np.asarray(dq, float)
     h = np.asarray(model.info.get("half_slop_rad") or [0.0] * model.n, float)
-    dm = np.where(np.abs(dq) > 1e-5, np.sign(dq / model.slope), 0.0)       # which way each motor turns
+    moving = np.abs(dq) > 1e-5
+    if sits is not None:
+        # pushing up, the link trails the motor by |h|: the motor has |h| + sits to make up
+        # first (0 if already pushing, 2|h| from the far side)
+        p = np.clip(np.asarray(sits, float), -np.abs(h), np.abs(h))
+        extra = np.where(moving, np.sign(dq) * np.abs(h) + p, 0.0)
+        return (dq + extra) / (model.slope * ch.DEG)
+    dm = np.where(moving, np.sign(dq / model.slope), 0.0)       # which way each motor turns
     last = np.array([LAST_DIR.get(p, 0) for p in model.joints], float)
     extra = np.where(dm == 0, 0.0, np.where(last == dm, 0.0, np.where(last == 0, h * dm, 2 * h * dm)))
     return (dq + extra) / (model.slope * ch.DEG)
+
+
+WATCH_CM = 2.5     # a step planned within this much of the margin: the camera checks it
+
+
+def follow(brick, cam, model, q_leg, w, dps, carrying, heights, keep):
+    """One straight joint-space leg, q_leg (where the camera sees the links now) to w, in
+    steps small enough near the obstacle that the joints not moving quite together (one done
+    first, a stall and a retry) cannot cut a corner into it. Returns "" when there, else why
+    it stopped (still clear: the caller plans again from what the camera sees).
+    Targets count from the START of the leg (a joint's share of one small step can be under
+    the 1 deg a move bothers with: counted from where it got to each time, it never moves
+    at all -- sim: the elbow went on alone, into the wall); the slop is taken up once, on
+    the first step, from where the camera saw each link sit in it."""
+    body, obs, margin = AVOID["body"], AVOID["obstacles"], AVOID["margin"]
+    enc_leg = np.asarray(encoders(brick, model.joints), float)
+    sits = q_leg - model.q_from_enc(enc_leg)
+    take_up = take_up_slop(model, w - q_leg, sits) - (w - q_leg) / (model.slope * ch.DEG)
+    floor = min(keep, float(body.clearance(np.asarray(q_leg)[None], obs, carrying)[0]) - 0.3)
+    for sq in collide.steps(body, obs, q_leg, w, carrying):
+        tgt = enc_leg + (sq - q_leg) / (model.slope * ch.DEG) + take_up
+        use = [min(max(v, lo), hi) for v, (lo, hi) in zip(tgt, model.usable_ranges())]
+        if max(abs(t - u) for t, u in zip(tgt, use)) > 1.0:
+            # that joint would stop at its end and the others go on without it, off the
+            # plan (sim: the shoulder held at its end, the rest of the arm into the wall)
+            return "a joint would run out of range"
+        try:
+            move_replan(brick, model, tgt, dps)     # a stuck joint: blocked there, stops
+        except rt.Stop:
+            brick.stop()
+        got = encoders(brick, model.joints)
+        if max(abs(u - g) for u, g in zip(use, got)) > 2 * PROGRESS_DEG:
+            return "a joint did not get there"
+        if float(body.clearance(sq[None], obs, carrying)[0]) < margin + WATCH_CM:
+            # close: is the arm where the plan says? (a joint kicked round by the next one
+            # turning -- Dec 10's shoulder -- or anything else the model does not know)
+            seen = seen_q(model, cam.look_poses(n=2, heights=heights), got)
+            c = float(body.clearance(seen[None], obs, carrying)[0])
+            if c < floor:
+                return "the camera sees it {:.1f} cm from the obstacle, closer than planned".format(c)
+    return ""
 
 
 def travel(brick, cam, model, target, dps, label, carrying, heights):
@@ -571,8 +778,7 @@ def travel(brick, cam, model, target, dps, label, carrying, heights):
         poses = cam.look_poses(heights=heights)
         enc = encoders(brick, model.joints)
         q = seen_q(model, poses, enc)
-        shift = q - model.q_from_enc(enc)
-        path, why = collide.plan(body, obs, q, target, margin, carrying, shift)
+        path, why = collide.plan(body, obs, q, target, margin, carrying)
         if path is None:
             raise rt.Stop("{}: {}".format(label, why))
         if len(path) > 2:
@@ -605,37 +811,10 @@ def travel(brick, cam, model, target, dps, label, carrying, heights):
                         print("   {}: the arm is not quite where planned: planning again from here".format(label))
                         replan = True
                         break
-            # in steps: small enough near the obstacle that the joints not moving quite
-            # together (one done first, a stall and a retry) cannot cut a corner into it
-            # Targets from the START of the leg (a joint's share of one small step can be
-            # under the 1 deg a move bothers with: counted from where it got to each time,
-            # it never moves at all -- sim: the elbow went on alone, into the wall); the
-            # slop is taken up once, on the first step.
-            enc_leg, q_leg = np.asarray(encoders(brick, model.joints), float), q.copy()
-            take_up = take_up_slop(model, w - q_leg) - (w - q_leg) / (model.slope * ch.DEG)
-            for sq in collide.steps(body, obs, q_leg, w, carrying):
-                tgt = enc_leg + (sq - q_leg) / (model.slope * ch.DEG) + take_up
-                use = [min(max(v, lo), hi) for v, (lo, hi) in zip(tgt, model.usable_ranges())]
-                if max(abs(t - u) for t, u in zip(tgt, use)) > 1.0:
-                    # past the end of a joint's range (the plan's bounds came from which side
-                    # of its slop the link sat on; turning round, it needs the slop again):
-                    # that joint would stop there and the others go on without it, off the
-                    # plan (sim: the shoulder held at its end, the rest of the arm into the
-                    # wall). Stay here, on the plan, and plan again from what the camera sees.
-                    print("   {}: a joint would run out of range on the way to waypoint {}: "
-                          "planning again from here".format(label, i))
-                    replan = True
-                    break
-                try:
-                    move_replan(brick, model, tgt, dps)     # a stuck joint: blocked there, stops
-                except rt.Stop:
-                    brick.stop()
-                got = encoders(brick, model.joints)
-                if max(abs(u - g) for u, g in zip(use, got)) > 2 * PROGRESS_DEG:
-                    print("   {}: did not get to waypoint {}: planning again from here".format(label, i))
-                    replan = True
-                    break
-                q = sq
+            why = follow(brick, cam, model, q, w, dps, carrying, heights, keep)
+            if why:
+                print("   {}: on the way to waypoint {}: {}: planning again from here".format(label, i, why))
+                replan = True
             if replan:
                 break
             q = w
@@ -728,7 +907,7 @@ def main():
     ap.add_argument("--no-avoid", action="store_true", help="ignore obstacles")
     ap.add_argument("--obstacle-height", type=float, default=12.0, help="cm, the markers on top of it")
     ap.add_argument("--obstacle-length", type=float, default=16.5, help="cm, its long side")
-    ap.add_argument("--obstacle-depth", type=float, default=6.0, help="cm, its short side")
+    ap.add_argument("--obstacle-depth", type=float, default=3.0, help="cm, its short side")
     ap.add_argument("--obstacle-across", action="store_true",
                     help="one marker on it: the obstacle runs along the marker's y axis, not its x")
     ap.add_argument("--link-radius", type=float, default=3.5, help="cm, half a link's width (with its motor)")
@@ -896,9 +1075,14 @@ def main():
                     move_enc(brick, model.joints, [0.0] * model.n, args.dps)
 
                 # 6. Fetch -----------------------------------------------------------------------
+                reach = ReachView(cam, (table.min(0), table.max(0)))
                 while True:
-                    cam.look_poses()
-                    cam.show(text="ready")
+                    poses = cam.look_poses(heights=heights)
+                    if not args.no_avoid:
+                        update_obstacles(cam, heights, not_obstacles, obstacle_poses, args)
+                    reach.update(model, AVOID["obstacles"], seen_q(model, poses, encoders(brick, model.joints)),
+                                 AVOID["body"], AVOID["margin"])
+                    cam.show(text="ready: put the object in the green area (s in this window: save a picture)")
                     cmd = input("\n6) Put the object (marker {}) and the destination marker ({}) down, "
                                 "then Enter (q = quit) ".format(args.object, args.dest)).strip().lower()
                     if cmd == "q":
