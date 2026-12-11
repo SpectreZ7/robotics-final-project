@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="ev3_arm">
+    <xacro:arg name="initial_positions_file" default="initial_positions.yaml" />
+
+    <!-- Import ev3_arm urdf file -->
+    <xacro:include filename="$(find ev3_arm_description)/urdf/ev3_arm.urdf.xacro" />
+
+    <!-- Import control_xacro -->
+    <xacro:include filename="ev3_arm.ros2_control.xacro" />
+
+
+    <xacro:ev3_arm_ros2_control name="FakeSystem" initial_positions_file="$(arg initial_positions_file)"/>
+
+</robot>

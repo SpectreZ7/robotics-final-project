@@ -1,0 +1,18 @@
+# Obstacles on the table, in the arm's frame (origin = shoulder axis on the table,
+# +x = arm's zero direction, +y = 90 deg counter-clockwise seen from the camera).
+# Units: metres, degrees. Boxes only. z is the box centre height (half its height if it stands on the table).
+#
+# Load into a running MoveIt with:
+#   ros2 run ev3_arm_tools load_obstacles --ros-args -p file:=<this file>
+# The same schema works as JSON, so the ArUco tracker can write it directly.
+frame: world
+padding: 0.01   # safety margin added on every side of every box (m): covers gear backlash + model error
+obstacles:
+  - name: foam_post            # example from the slide animation
+    position: [0.145, 0.085, 0.05]
+    size: [0.03, 0.03, 0.10]
+    yaw_deg: 0
+  # - name: wall
+  #   position: [0.0, 0.20, 0.05]
+  #   size: [0.30, 0.02, 0.10]
+  #   yaw_deg: 0

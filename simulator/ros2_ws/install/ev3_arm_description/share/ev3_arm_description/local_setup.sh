@@ -1,0 +1,1 @@
+/home/ubuntu/project/ros2_ws/build/ev3_arm_description/ament_cmake_environment_hooks/local_setup.sh
