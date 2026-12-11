@@ -7,16 +7,19 @@ simulate_solve.py works on. Can also write the obstacles for MoveIt's planning s
     python simulator/mission_translator.py MISSION --moveit-out simulator/generated/obstacles.json
 
 Mission format (JSON; YAML too if PyYAML is installed). Positions in TABLE cm, the camera
-frame (from corner marker 0: x towards 1, y towards 2). Joint poses in ENCODER degrees from home.
+frame (from corner marker 0: x towards 1, y towards 2). Joint poses in ENCODER degrees from
+home, one per joint, in the order the learned arm lists its motors (URDF_translator.py --list).
+A mission does not depend on the arm's layout: use point goals and "home" and it runs on a
+2-joint or a 3-joint arm alike.
 
 {
   "format": "ev3-mission/1",
   "name": "cup to the left",
-  "start": {"joints_deg": [0, 0]},                         (optional, default home)
+  "start": {"home": true},                                 (optional, default home)
   "steps": [
     {"name": "pick",  "goal": {"point_cm": [40.0, 32.0]}, "then": "close"},
     {"name": "place", "goal": {"point_cm": [30.0, 45.0]}, "then": "open"},
-    {"name": "home",  "goal": {"joints_deg": [0, 0]}}
+    {"name": "home",  "goal": {"home": true}}
   ],
   "object": {"radius_cm": 3.0},     carried between "close" and "open", collision-checked
   "padding_cm": 3.0,                safety gap kept around every obstacle (default 3: the
@@ -28,7 +31,8 @@ frame (from corner marker 0: x towards 1, y towards 2). Joint poses in ENCODER d
   ]
 }
 
-A goal is {"point_cm": [x, y]} (where the GRAB POINT must go) or {"joints_deg": [shoulder, elbow]}.
+A goal is {"point_cm": [x, y]} (where the GRAB POINT must go), {"home": true} (every joint at
+0, as homed), or {"joints_deg": [a, b, ...]} (encoder degrees, one per joint of THIS arm).
 "then" is "open", "close" or left out. An obstacle file is {"units": "cm" | "m", "obstacles": [...]}
 with the same entries; its obstacles are added to the mission's.
 """
@@ -75,13 +79,30 @@ def _pair(v, where):
     return [x, y]
 
 
+def _joints(v, where):
+    try:
+        out = [float(a) for a in v]
+    except (TypeError, ValueError):
+        raise MissionError("{}: expected a list of numbers (encoder deg, one per joint), got {!r}".format(where, v))
+    if not out or not all(math.isfinite(a) for a in out):
+        raise MissionError("{}: expected finite numbers, got {!r}".format(where, v))
+    return out
+
+
 def _target(spec, where):
     if not isinstance(spec, dict):
-        raise MissionError("{}: expected {{\"point_cm\": [x, y]}} or {{\"joints_deg\": [a, b]}}".format(where))
-    keys = [k for k in ("point_cm", "joints_deg") if k in spec]
+        raise MissionError("{}: expected {{\"point_cm\": [x, y]}}, {{\"home\": true}} or "
+                           "{{\"joints_deg\": [a, b, ...]}}".format(where))
+    keys = [k for k in ("point_cm", "joints_deg", "home") if k in spec]
     if len(keys) != 1:
-        raise MissionError("{}: give exactly one of point_cm / joints_deg".format(where))
-    return {keys[0]: _pair(spec[keys[0]], "{}.{}".format(where, keys[0]))}
+        raise MissionError("{}: give exactly one of point_cm / joints_deg / home".format(where))
+    if keys[0] == "home":
+        if spec["home"] is not True:
+            raise MissionError("{}: home must be true".format(where))
+        return {"home": True}
+    if keys[0] == "joints_deg":
+        return {"joints_deg": _joints(spec["joints_deg"], "{}.joints_deg".format(where))}
+    return {"point_cm": _pair(spec["point_cm"], "{}.point_cm".format(where))}
 
 
 def _obstacle(spec, scale, where):
@@ -153,7 +174,7 @@ def load_mission(path, obstacle_files=()):
     mission = {
         "name": str(data.get("name", Path(path).stem)),
         "source": str(path),
-        "start": _target(data.get("start", {"joints_deg": [0, 0]}), where + ": start"),
+        "start": _target(data.get("start", {"home": True}), where + ": start"),
         "steps": steps,
         "obstacles": obstacles,
         "padding_cm": float(data.get("padding_cm", DEFAULTS["padding_cm"])),
@@ -168,8 +189,10 @@ def load_mission(path, obstacle_files=()):
 def describe(mission):
     def tgt(t):
         k, v = next(iter(t.items()))
+        if k == "home":
+            return "home (every joint at 0)"
         return "grab point at ({:.1f}, {:.1f}) cm".format(*v) if k == "point_cm" else \
-            "joints ({:+.0f}, {:+.0f}) deg".format(*v)
+            "joints ({}) deg".format(", ".join("{:+.0f}".format(a) for a in v))
     lines = ["mission   {}  ({})".format(mission["name"], mission["source"]),
              "start     " + tgt(mission["start"])]
     for s in mission["steps"]:

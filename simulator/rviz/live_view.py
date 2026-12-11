@@ -20,6 +20,7 @@ import xml.etree.ElementTree as ET
 
 import rclpy
 from geometry_msgs.msg import Point, TransformStamped
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 from sensor_msgs.msg import JointState
@@ -194,6 +195,7 @@ class LiveView(Node):
                           "text": scene["text"], "size_cm": 2.3, "color": [1, 1, 1, 1]})
         specs = self.split_text(specs, float(scene.get("line_dir", 1.0)))
         types = {"line_strip": Marker.LINE_STRIP, "line_list": Marker.LINE_LIST, "points": Marker.SPHERE_LIST,
+                 "cubes": Marker.CUBE_LIST,
                  "triangles": Marker.TRIANGLE_LIST, "text": Marker.TEXT_VIEW_FACING,
                  "cylinder": Marker.CYLINDER, "cube": Marker.CUBE, "sphere": Marker.SPHERE}
         for i, s in enumerate(specs):
@@ -207,9 +209,11 @@ class LiveView(Node):
             m.color = ColorRGBA(r=float(c[0]), g=float(c[1]), b=float(c[2]), a=float(c[3]))
             pts = [[float(v) * CM for v in p] + [0.0] * (3 - len(p)) for p in s.get("points_cm", [])]
             size = float(s.get("size_cm", 0.5)) * CM
-            if s["type"] in ("line_strip", "line_list", "points", "triangles"):
+            if s["type"] in ("line_strip", "line_list", "points", "triangles", "cubes"):
                 m.points = [Point(x=p[0], y=p[1], z=p[2]) for p in pts]
                 m.scale.x = m.scale.y = m.scale.z = size if s["type"] != "triangles" else 1.0
+                if s["type"] == "cubes":                 # flat tiles: cell size across, thin
+                    m.scale.z = float(s.get("thick_cm", 0.2)) * CM
                 if "colors" in s:
                     m.colors = [ColorRGBA(r=float(k[0]), g=float(k[1]), b=float(k[2]), a=float(k[3])) for k in s["colors"]]
             else:
@@ -235,7 +239,7 @@ def main():
     node = LiveView(args.scene)
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

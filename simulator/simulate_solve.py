@@ -5,11 +5,14 @@
     python simulator/simulate_solve.py MISSION --obstacles seen_today.json --plot sim.png
     python simulator/simulate_solve.py MISSION --model data/arm_model_bad_fit_20261204_1621.json --show
 
-For every step:
-  1. goal -> joint poses: a table point becomes both elbow solutions that put the GRAB
-     POINT there, inside the allowed joint ranges (URDF_translator.SimArm.ik).
+The arm is whatever the robot learned about itself (URDF_translator.py): any number of
+joints, on any motor ports. For every step:
+  1. goal -> joint poses: a table point becomes the joint poses that put the GRAB POINT
+     there, inside the allowed joint ranges (URDF_translator.ChainArm.ik); "home" = all
+     encoders 0; or explicit encoder degrees, one per joint.
   2. route: if the straight joint-space move is clear, take it; otherwise search the
-     joint-space grid (encoder degrees, --res apart) for a route that keeps the whole arm
+     joint-space grid (encoder degrees, --res apart; coarser with more joints, so the grid
+     stays under MAX_CELLS) for a route that keeps the whole arm
      (links, jaws, and the object while it is carried) at least padding_cm from every
      obstacle, then straighten it into as few straight moves as possible.
      Straight in joint space is what brick/server.py's move_many does (all joints arrive
@@ -23,7 +26,7 @@ stops at the first refusal; exit code 2.
 Output: simulator/solutions/solution_<time>.json, the input of simulate_export.py.
 """
 import argparse
-import heapq
+import itertools
 import json
 import math
 import sys
@@ -35,11 +38,14 @@ import numpy as np
 import mission_translator as mt
 import URDF_translator as ut
 
+ut.quiet_scipy()
+
 SIM = Path(__file__).resolve().parent
 SOLUTIONS = SIM / "solutions"
 FORMAT = "ev3-solution/1"
 CHECK_STEP_DEG = 0.5     # straight moves are collision-checked at least this finely
 GRIPPER_S = 5.0          # time allowed for an open / close (worm gear, ~1100 motor deg)
+MAX_CELLS = 200000       # joint-space grid size limit (3 joints: ~4 deg cells)
 
 
 # ----------------------------------------------------------------------------------------
@@ -116,54 +122,77 @@ class Scene:
 # Joint-space grid search
 # ----------------------------------------------------------------------------------------
 class Grid:
+    """The joint-space grid: every cell free or not (the whole arm at least padding_cm from
+    every obstacle there), any number of joints."""
+
     def __init__(self, scene, res, carrying):
         self.scene, self.carrying = scene, carrying
-        self.axes = [np.linspace(lo, hi, max(2, int(round((hi - lo) / res)) + 1)) for lo, hi in scene.arm.ranges]
-        E1, E2 = np.meshgrid(*self.axes, indexing="ij")
-        self.clear = scene.clearance(np.c_[E1.ravel(), E2.ravel()], carrying).reshape(E1.shape)
+        ranges = scene.arm.ranges
+        self.res = grid_res(ranges, res)
+        self.axes = [np.linspace(lo, hi, max(2, int(round((hi - lo) / self.res)) + 1)) for lo, hi in ranges]
+        self.shape = tuple(len(a) for a in self.axes)
+        mesh = np.meshgrid(*self.axes, indexing="ij")
+        self.clear = scene.clearance(np.stack([m.ravel() for m in mesh], -1), carrying).reshape(self.shape)
         self.free = self.clear >= scene.padding
-        self.step = [ax[1] - ax[0] for ax in self.axes]
+        self.step = np.array([ax[1] - ax[0] for ax in self.axes])
+        self._graph = None
 
     def pose(self, ij):
-        return [float(self.axes[0][ij[0]]), float(self.axes[1][ij[1]])]
+        return [float(ax[i]) for ax, i in zip(self.axes, ij)]
 
     def attach(self, pose):
         """A free grid cell next to `pose` that a straight move reaches safely, or None."""
-        i0 = int(np.abs(self.axes[0] - pose[0]).argmin())
-        j0 = int(np.abs(self.axes[1] - pose[1]).argmin())
-        near = [(i0 + di, j0 + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)
-                if 0 <= i0 + di < self.free.shape[0] and 0 <= j0 + dj < self.free.shape[1]]
-        near.sort(key=lambda ij: np.hypot(*(np.array(self.pose(ij)) - pose)))
+        base = [int(np.abs(ax - v).argmin()) for ax, v in zip(self.axes, pose)]
+        near = []
+        for d in itertools.product((-1, 0, 1), repeat=len(base)):
+            ij = tuple(b + o for b, o in zip(base, d))
+            if all(0 <= i < n for i, n in zip(ij, self.shape)):
+                near.append(ij)
+        near.sort(key=lambda ij: float(np.abs(np.subtract(self.pose(ij), pose)).max()))
         for ij in near:
             if self.free[ij] and self.scene.line_ok(pose, self.pose(ij), self.carrying):
                 return ij
         return None
 
+    def graph(self):
+        """Free cells and their neighbours (all 3^n - 1 directions), as a sparse graph."""
+        if self._graph is None:
+            from scipy.sparse import coo_matrix
+            idx = np.arange(self.free.size).reshape(self.shape)
+            rows, cols, cost = [], [], []
+            for off in itertools.product((-1, 0, 1), repeat=len(self.shape)):
+                if off <= (0,) * len(off):            # each pair of directions once (undirected)
+                    continue
+                a = tuple(slice(max(0, -o), n - max(0, o)) for o, n in zip(off, self.shape))
+                b = tuple(slice(max(0, o), n - max(0, -o)) for o, n in zip(off, self.shape))
+                ok = self.free[a] & self.free[b]
+                rows.append(idx[a][ok])
+                cols.append(idx[b][ok])
+                cost.append(np.full(int(ok.sum()), float(np.linalg.norm(np.asarray(off) * self.step))))
+            r, c, w = (np.concatenate(v) for v in (rows, cols, cost))
+            self._graph = coo_matrix((w, (r, c)), shape=(self.free.size,) * 2).tocsr()
+        return self._graph
+
     def search(self, start, goals):
-        """Dijkstra over free cells (8-neighbour). goals: {ij: k}. -> ([ij, ...], k) or (None, None)."""
-        n1, n2 = self.free.shape
-        moves = [(di, dj, math.hypot(di * self.step[0], dj * self.step[1]))
-                 for di in (-1, 0, 1) for dj in (-1, 0, 1) if di or dj]
-        dist = np.full((n1, n2), np.inf)
-        prev = {}
-        dist[start] = 0.0
-        heap = [(0.0, start)]
-        while heap:
-            d, ij = heapq.heappop(heap)
-            if d > dist[ij]:
-                continue
-            if ij in goals:
-                path = [ij]
-                while path[-1] in prev:
-                    path.append(prev[path[-1]])
-                return path[::-1], goals[ij]
-            for di, dj, c in moves:
-                nb = (ij[0] + di, ij[1] + dj)
-                if 0 <= nb[0] < n1 and 0 <= nb[1] < n2 and self.free[nb] and d + c < dist[nb]:
-                    dist[nb] = d + c
-                    prev[nb] = ij
-                    heapq.heappush(heap, (d + c, nb))
-        return None, None
+        """Shortest route over free cells. goals: {ij: k}. -> ([ij, ...], k) or (None, None)."""
+        from scipy.sparse.csgraph import dijkstra
+        s = int(np.ravel_multi_index(start, self.shape))
+        dist, pred = dijkstra(self.graph(), directed=False, indices=s, return_predecessors=True)
+        best = min(goals, key=lambda ij: dist[np.ravel_multi_index(ij, self.shape)])
+        g = int(np.ravel_multi_index(best, self.shape))
+        if not np.isfinite(dist[g]):
+            return None, None
+        path = [g]
+        while path[-1] != s:
+            path.append(int(pred[path[-1]]))
+        return [tuple(int(v) for v in np.unravel_index(i, self.shape)) for i in path[::-1]], goals[best]
+
+
+def grid_res(ranges, res):
+    """The grid step (deg): res, or coarser so the grid has at most MAX_CELLS cells."""
+    span = np.prod([max(hi - lo, 1.0) for lo, hi in ranges])
+    need = (span / MAX_CELLS) ** (1.0 / len(ranges))
+    return max(float(res), math.ceil(need * 2) / 2)
 
 
 def shortcut(scene, poses, carrying):
@@ -200,14 +229,14 @@ class Solver:
             self._grids[carrying] = Grid(self.scene, self.res, carrying)
         return self._grids[carrying]
 
-    def goal_poses(self, goal):
+    def goal_poses(self, goal, near=None):
         arm = self.scene.arm
-        if "joints_deg" in goal:
-            pose = list(goal["joints_deg"])
-            if not arm.in_range(pose):
-                return [], "joints ({:+.0f}, {:+.0f}) are outside the ranges {}".format(*pose, arm.ranges)
+        pose, why = joint_goal(arm, goal)
+        if why:
+            return [], why
+        if pose is not None:
             return [pose], ""
-        return arm.ik(goal["point_cm"])
+        return arm.ik(goal["point_cm"], near=near)
 
     def step(self, start, goal, carrying):
         """-> (waypoints [[e1, e2], ...], "", False) or (None, reason, collision).
@@ -215,7 +244,7 @@ class Solver:
         False when the goal is out of reach or outside the joint ranges."""
         sc = self.scene
         with_obj = " (carrying the object)" if carrying else ""
-        cands, why = self.goal_poses(goal)
+        cands, why = self.goal_poses(goal, near=start)
         if not cands:
             return None, why, False
         gaps = sc.clearance(np.array(cands), carrying)
@@ -239,7 +268,7 @@ class Solver:
             if ij is not None:
                 goals.setdefault(ij, k)
         if s is None or not goals:
-            return None, "start or goal is too close to an obstacle to join the {:g} deg grid: try a finer --res".format(self.res), True
+            return None, "start or goal is too close to an obstacle to join the {:g} deg grid: try a finer --res".format(grid.res), True
         cells, k = grid.search(s, goals)
         if cells is None:
             return None, "no route around the obstacles{}: start and goal are cut off from each other within the joint ranges".format(with_obj), True
@@ -252,22 +281,45 @@ class Solver:
 # ----------------------------------------------------------------------------------------
 # Solve + simulate
 # ----------------------------------------------------------------------------------------
+def joint_goal(arm, goal):
+    """{"home": true} or {"joints_deg": [...]} -> (pose, ""); a point goal -> (None, "");
+    a wrong one -> (None, reason)."""
+    if goal.get("home"):
+        return [0.0] * arm.n, ""
+    if "joints_deg" in goal:
+        pose = [float(v) for v in goal["joints_deg"]]
+        if len(pose) != arm.n:
+            return None, "joints_deg {} gives {} joint(s), the arm has {} ({})".format(
+                pose, len(pose), arm.n, ", ".join(arm.joints))
+        if not arm.in_range(pose):
+            return None, "joints ({}) are outside the ranges ({})".format(
+                arm.pose_str(pose), ", ".join("{} {:.0f}..{:.0f}".format(p, *r) for p, r in zip(arm.joints, arm.ranges)))
+        return pose, ""
+    return None, ""
+
+
 def resolve_start(arm, mission):
     s = mission["start"]
-    if "joints_deg" in s:
-        return list(s["joints_deg"]), ""
+    pose, why = joint_goal(arm, s)
+    if why or pose is not None:
+        return pose, ("start: " + why) if why else ""
     cands, why = arm.ik(s["point_cm"])
     return (cands[0], "") if cands else (None, "start: " + why)
 
 
 def slop_margin(arm):
-    """What the slop adds to the outline, cm: (link 1, link 2 at full stretch)."""
-    d1, d2 = arm.slop_rad()
-    reach = float(np.hypot(*arm.uv)) + arm.geometry["tool_extra_cm"]
-    return arm.L1 * d1, (arm.L1 + reach) * d1 + reach * d2
+    """What the slop adds to the outline at full stretch, cm: (first link, last link)."""
+    d = arm.slop_rad()
+    L = arm.link_lengths()
+    L[-1] += arm.geometry["tool_extra_cm"]
+    out = []
+    for k in range(arm.n):
+        out.append(sum(sum(L[j:k + 1]) * d[j] for j in range(k + 1)))
+    return out[0], out[-1]
 
 
 def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05, slop=True):
+    """-> (result, solver). result: status ok / refused, reason, collision, steps, duration_s."""
     scene = Scene(arm, mission, slop)
     solver = Solver(scene, res)
     dps = mission["dps"]
@@ -275,9 +327,6 @@ def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05, slop=True):
     steps, t, status = [], 0.0, "ok"
     if pose is None:
         return {"status": "refused", "reason": why, "collision": False, "steps": [], "duration_s": 0.0}, solver
-    if not arm.in_range(pose):
-        return {"status": "refused", "reason": "start pose {} is outside the ranges {}".format(pose, arm.ranges),
-                "collision": False, "steps": [], "duration_s": 0.0}, solver
     for st in mission["steps"]:
         route, why, hit = solver.step(pose, st["goal"], st["carrying"])
         rec = {"name": st["name"], "goal": st["goal"], "action": st["action"], "carrying": st["carrying"]}
@@ -300,8 +349,8 @@ def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05, slop=True):
         for s in arm.stalls_hit(samp):
             key = (s["port"], tuple(s["stopped_at"]))
             spots[key] = spots.get(key, 0) + 1
-        warnings = ["passes where the real arm stalled: joint {} stopped at [{:.0f}, {:.0f}] ({} time{})".format(
-            port, *stop, n, "" if n == 1 else "s") for (port, stop), n in spots.items()]
+        warnings = ["passes where the real arm stalled: motor {} stopped at ({}) ({} time{})".format(
+            port, arm.pose_str(stop), n, "" if n == 1 else "s") for (port, stop), n in spots.items()]
         rec.update(status="ok", reason="", collision=gap < scene.padding,   # re-check of the sampled motion
                    warnings=warnings, waypoints=_round(wps), moves=len(route) - 1,
                    min_clearance_cm=None if math.isinf(gap) else round(gap, 2),
@@ -323,14 +372,14 @@ def _round(x, nd=3):
     return round(float(x), nd)
 
 
-def report(result):
+def report(result, arm):
     lines = []
     for s in result["steps"]:
         if s["status"] == "ok":
             gap = "no obstacles" if s["min_clearance_cm"] is None else "closest {:.1f} cm".format(s["min_clearance_cm"])
             end = s["waypoints"][-1]
-            lines.append("GO       {:<10} {} move{} to ({:+.1f}, {:+.1f}) deg by t={:.1f} s, {}{}".format(
-                s["name"], s["moves"], "" if s["moves"] == 1 else "s", end[1], end[2], end[0], gap,
+            lines.append("GO       {:<10} {} move{} to ({}) by t={:.1f} s, {}{}".format(
+                s["name"], s["moves"], "" if s["moves"] == 1 else "s", arm.pose_str(end[1:]), end[0], gap,
                 ", then " + s["action"] if s["action"] else ""))
             lines += ["  CAUTION {}".format(w) for w in s.get("warnings", [])]
         else:
@@ -355,11 +404,14 @@ def plot(arm, mission, result, solver, path=None, show=False):
     fig, (cs, tb) = plt.subplots(1, 2, figsize=(13, 6))
     colours = plt.rcParams["axes.prop_cycle"].by_key()["color"]
 
-    grid = solver.grid(False)
-    (lo1, hi1), (lo2, hi2) = arm.ranges
-    cs.imshow(~grid.free.T, origin="lower", extent=[lo1, hi1, lo2, hi2], cmap="Greys", vmin=0, vmax=2.5, aspect="auto")
-    cs.set(xlabel="shoulder (encoder deg)", ylabel="elbow (encoder deg)",
-           title="joint space: grey = closer than {:.1f} cm (not carrying)".format(mission["padding_cm"]))
+    if arm.n == 2:      # the whole joint space fits in a picture
+        grid = solver.grid(False)
+        (lo1, hi1), (lo2, hi2) = arm.ranges
+        cs.imshow(~grid.free.T, origin="lower", extent=[lo1, hi1, lo2, hi2], cmap="Greys", vmin=0, vmax=2.5, aspect="auto")
+        cs.set(xlabel="{} (encoder deg)".format(arm.label(0)), ylabel="{} (encoder deg)".format(arm.label(1)),
+               title="joint space: grey = closer than {:.1f} cm (not carrying)".format(mission["padding_cm"]))
+    else:               # more joints: each joint over time
+        cs.set(xlabel="time (s)", ylabel="encoder deg", title="joints over time ({} joints)".format(arm.n))
 
     tb.set_aspect("equal")
     tb.invert_yaxis()   # as the camera sees it
@@ -382,7 +434,7 @@ def plot(arm, mission, result, solver, path=None, show=False):
             tb.add_patch(Polygon(c + corners @ R.T, color="0.4"))
             tb.add_patch(Polygon(c + (corners + np.sign(corners) * pad) @ R.T, fill=False, ls="--", color="0.4"))
         tb.annotate(ob["name"], c, ha="center", va="center", color="w", fontsize=8)
-    tb.plot(arm.x0, arm.y0, "ks")
+    tb.plot(*arm.base, "ks")
 
     for k, s in enumerate(result["steps"]):
         col = colours[k % len(colours)]
@@ -392,11 +444,14 @@ def plot(arm, mission, result, solver, path=None, show=False):
             tb.plot([], [], "x", color=col, label="{}: REFUSED".format(s["name"]))
             continue
         w = np.array(s["waypoints"])
-        cs.plot(w[:, 1], w[:, 2], "-o", color=col, ms=3, label=s["name"])
+        if arm.n == 2:
+            cs.plot(w[:, 1], w[:, 2], "-o", color=col, ms=3, label=s["name"])
+        else:
+            for k in range(arm.n):
+                cs.plot(w[:, 0], w[:, k + 1], ["-o", "-s", "-^", "-v", "-d"][k % 5], color=col, ms=3,
+                        label="{}: motor {}".format(s["name"], arm.joints[k]))
         for e in w[:, 1:]:
-            p = arm.points(e)
-            caps = arm.capsules(e)
-            xy = np.array([p["base"], p["elbow"][0], caps[1][1][0]])
+            xy = arm.skeleton(e)
             tb.plot(xy[:, 0], xy[:, 1], "-", color=col, alpha=0.35, lw=3)
         g = np.array(s["grab_path_cm"])
         tb.plot(g[:, 0], g[:, 1], "-", color=col, label=s["name"] + (" (carrying)" if s["carrying"] else ""))
@@ -416,7 +471,8 @@ def main():
     ap.add_argument("mission")
     ap.add_argument("--obstacles", action="append", default=[], help="extra obstacle file (repeatable)")
     ut.add_arm_args(ap)
-    ap.add_argument("--res", type=float, default=1.0, help="joint-space grid step, deg (default 1)")
+    ap.add_argument("--res", type=float, default=1.0,
+                    help="joint-space grid step, deg (default 1; coarser automatically with more joints)")
     ap.add_argument("--dps", type=float, help="joint speed, deg/s (default: the mission's)")
     ap.add_argument("--gripper-s", type=float, default=GRIPPER_S, help="time allowed per open / close")
     ap.add_argument("--no-slop", action="store_true",
@@ -437,20 +493,20 @@ def main():
     print(mt.describe(mission))
     if arm.slop_deg and not args.no_slop:
         m1, m2 = slop_margin(arm)
-        print("slop      outline widened by {:.1f} cm (link 1) .. {:.1f} cm (link 2 stretched out), "
+        print("slop      outline widened by {:.1f} cm (first link) .. {:.1f} cm (last link, stretched out), "
               "on top of the {:.1f} cm padding".format(m1, m2, mission["padding_cm"]))
     elif arm.slop_deg:
         print("slop      IGNORED (--no-slop): plans assume the links are where the encoders say")
     print()
 
     result, solver = solve(arm, mission, args.res, args.gripper_s, slop=not args.no_slop)
-    print(report(result))
+    print(report(result, arm))
 
     stamp = time.strftime("%Y%m%d_%H%M%S")
     sol = {"format": FORMAT, "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
            "status": result["status"], "reason": result["reason"], "collision": result["collision"],
            "duration_s": result["duration_s"],
-           "mission": mission, "arm": arm.as_dict(), "joint_names": ut.JOINT_NAMES,
+           "mission": mission, "arm": arm.as_dict(), "joint_names": arm.names,
            "dps": mission["dps"], "gripper_s": args.gripper_s, "resolution_deg": args.res,
            "slop_used": bool(arm.slop_deg) and not args.no_slop,
            "steps": result["steps"]}

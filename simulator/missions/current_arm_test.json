@@ -1,0 +1,16 @@
+{
+  "format": "ev3-mission/1",
+  "name": "Dec 11 run 2 (13:12): object to destination, a box in the way",
+  "start": {"home": true},
+  "steps": [
+    {"name": "pick",  "goal": {"point_cm": [15.3, 11.4]}, "then": "close"},
+    {"name": "place", "goal": {"point_cm": [16.6, 63.8]}, "then": "open"},
+    {"name": "home",  "goal": {"home": true}}
+  ],
+  "object": {"radius_cm": 3.0},
+  "padding_cm": 3.0,
+  "dps": 30,
+  "obstacles": [
+    {"name": "box", "type": "box", "center_cm": [43.0, 57.0], "size_cm": [6.0, 6.0], "height_cm": 12, "yaw_deg": 0}
+  ]
+}

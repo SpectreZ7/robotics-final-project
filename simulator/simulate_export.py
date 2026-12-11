@@ -80,10 +80,17 @@ def collision_verdict(sol):
                    if gaps else "no simulated motion to check"]
 
 
+def arm_ports(sol):
+    a = sol["arm"]
+    return list(a.get("joints") or a["ports"])
+
+
 def robot_plan(sol, settle_s=5.0):
-    ports = sol["arm"]["ports"]
+    ports = arm_ports(sol)
     dps = sol["dps"]
-    gripper = json.loads(GRIPPER_CONFIG.read_text()).get("port") if GRIPPER_CONFIG.exists() else None
+    gripper = sol["arm"].get("gripper")
+    if gripper is None and GRIPPER_CONFIG.exists():
+        gripper = json.loads(GRIPPER_CONFIG.read_text()).get("port")
     ops = []
     for s in sol["steps"]:
         ops.append({"op": "note", "text": "step {}".format(s["name"])})
@@ -99,7 +106,7 @@ def robot_plan(sol, settle_s=5.0):
         "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "mission": sol["mission"]["name"],
         "model": sol["arm"]["source"],
-        "joints": {"shoulder": ports[0], "elbow": ports[1]},
+        "joints": {n: p for n, p in zip(sol["joint_names"], ports)},
         "gripper_port": gripper,
         "dps": dps,
         "units": "encoder deg from home",
@@ -111,8 +118,9 @@ def robot_plan(sol, settle_s=5.0):
 
 
 def trajectory(sol, dt):
-    """Joint-side degrees (g * encoder), the convention of trajectory.json / the URDF."""
-    g = [sol["arm"]["g1"], sol["arm"]["g2"]]
+    """Joint-side degrees (|slope| * encoder), the convention of trajectory.json / the URDF."""
+    a = sol["arm"]
+    g = [abs(v) for v in a["slope"]] if "slope" in a else [a["g1"], a["g2"]]
     times, rows, actions = [], [], []
     for s in sol["steps"]:
         for t, *e in s["waypoints"]:
@@ -136,9 +144,10 @@ def check_arm_config(sol):
     text = ARM_CONFIG.read_text()
     warn = []
     ports = re.findall(r'"port":\s*Port\.([A-D])', text)
-    if ports[:2] != sol["arm"]["ports"]:
-        warn.append("ev3/arm_config.py drives the joints on ports {}, the learned arm uses {} (shoulder, elbow)".format(
-            ports[:2], sol["arm"]["ports"]))
+    want = arm_ports(sol)
+    if ports[:len(want)] != want or len(ports) < len(want):
+        warn.append("ev3/arm_config.py drives joints on ports {}, the learned arm has {} joint(s) on {} (base first)".format(
+            ports, len(want), want))
     if "Direction.COUNTERCLOCKWISE" in text:
         warn.append("ev3/arm_config.py flips a motor (Direction.COUNTERCLOCKWISE); the solution is in raw encoder "
                     "degrees with the motor direction already applied, so main.py needs Direction.CLOCKWISE")

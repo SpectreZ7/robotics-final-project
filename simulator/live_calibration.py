@@ -15,10 +15,11 @@ Needs brick/server.py running on the brick, and the container for RViz
               The range used stays MARGIN inside a hard stop, as in those scripts.
   3. show     after each joint: that motor's range, the other joints locked -- the robot
               holds still while RViz sweeps the joint low end -> high end -> home.
-The result is saved as simulator/runs/live_ranges_<time>.json (same "range" block as
-data/robot_test_*.json). The arm's SHAPE comes from the learned arm (config/arm_model.json,
-see URDF_translator.py); put the arm in the same home pose it learned from, or the picture
-is turned by the difference.
+Any arm: the joints (how many, which motors, base first) and the SHAPE come from the arm
+the robot learned (URDF_translator.py: the newest config/chain_model_*.json, or --model);
+put the arm in the same home pose it learned from, or the picture is turned by the
+difference. The result is saved as simulator/runs/live_ranges_<time>.json (same "range"
+block as data/robot_test_*.json; calibration_replay.py shows it).
 
 While a motor moves, the laptop asks the brick for its position ~20 times a second (the
 brick serves one connection, and its "wait" blocks), and stops it the way the brick's own
@@ -166,12 +167,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("host", nargs="?", help="brick address (not needed with --fake)")
     ap.add_argument("--port", type=int, default=5000)
-    ap.add_argument("--joints", nargs="+", help="joint motors, shoulder first (default: the learned arm's)")
+    ap.add_argument("--joints", nargs="+", help="joint motors, base first (default: the learned arm's)")
     ut.add_arm_args(ap)
     ap.add_argument("--start", action="store_true", help="(re)start RViz + the live view in the container first")
     ap.add_argument("--fake", action="store_true", help="no robot: a pretend arm with hard stops")
     ap.add_argument("--fake-stops", nargs=3, action="append", default=[], metavar=("PORT", "LO", "HI"),
-                    help="hard stops of the pretend arm (default D -45 60, B -10 150)")
+                    help="hard stops of the pretend arm (default: each joint's learned range, 10 deg wider)")
     ap.add_argument("--show-dps", type=float, default=40, help="speed of the range display after each joint")
     ap.add_argument("--yes", action="store_true", help="do not wait for Enter (the arm must already be at home)")
     args = ap.parse_args()
@@ -180,12 +181,11 @@ def main():
 
     import robot_test as rt                      # lab/: the sweep settings
     arm = ut.arm_from_args(args)
-    joints = [p.upper() for p in (args.joints or arm.ports)]
-    if len(joints) != len(arm.ports):
+    joints = [p.upper() for p in (args.joints or arm.joints)]
+    if len(joints) != arm.n:
         raise SystemExit("error: the learned arm has {} joints ({}), --joints gives {}".format(
-            len(arm.ports), arm.ports, joints))
-    grip = cr.gripper_port()
-    names = ["shoulder", "elbow"]
+            arm.n, arm.joints, joints))
+    grip = arm.gripper
     print(arm.describe())
     if args.start:
         print(ls.start_viewer())
@@ -197,10 +197,8 @@ def main():
         view.show(arm.joint_values(enc), text=text, markers=list(markers))
 
     if args.fake:
-        stops = {"D": (-45.0, 60.0), "B": (-10.0, 150.0)}
+        stops = {p: (lo - rt.MARGIN, hi + rt.MARGIN) for p, (lo, hi) in zip(joints, arm.ranges)}
         stops.update({p.upper(): (float(lo), float(hi)) for p, lo, hi in args.fake_stops})
-        for p in joints:
-            stops.setdefault(p, (-90.0, 90.0))
         brick_cm = FakeBrick({p: stops.get(p, (-4000.0, 4000.0)) for p in joints + ([grip] if grip else [])})
         print("pretend arm, hard stops: {}".format(", ".join("{} {:+.0f}..{:+.0f}".format(p, *stops[p]) for p in joints)))
     else:
@@ -241,13 +239,13 @@ def main():
                     for side, (v, lim) in ends.items():
                         e = list(home)
                         e[k] = v
-                        g = arm.points([e])["grab"][0]
+                        g = arm.grab([e])[0]
                         mk.append(view.label(g - [0, 3], "{:+.0f}{}".format(v, " stop" if lim else ""), ls.CYAN, 2.2))
                     return mk
 
                 for direction, word in ((-1, "low"), (1, "high")):
-                    text = "2) Motor {} = joint {} ({}): finding its {} end (slowly, until it stops)".format(
-                        p, k + 1, names[k] if k < 2 else "joint", word)
+                    text = "2) Motor {} = joint {} of {}: finding its {} end (slowly, until it stops)".format(
+                        p, k + 1, arm.n, word)
                     print(text)
 
                     def live(pos, text=text):
@@ -279,7 +277,7 @@ def main():
                     route.append(e)
 
                 def trail(e, done, fixed=fixed):
-                    return fixed + [view.line(arm.points(np.array(done))["grab"], ls.YELLOW, 0.5, h=2.5)]
+                    return fixed + [view.line(arm.grab(np.array(done)), ls.YELLOW, 0.5, h=2.5)]
                 play.hold(home, text, fixed, 1.0)
                 play.move([home] + route, args.show_dps, text, trail)
                 play.hold(home, text, fixed, 1.0)
@@ -287,7 +285,11 @@ def main():
 
             text = "Ranges measured: " + ", ".join("{} {:+.0f}..{:+.0f}".format(p, *r) for p, r in zip(joints, safe))
             print(text)
-            show(home, text)
+            arm.ranges = [list(r) for r in safe]          # the reach map of the ranges just measured
+            view.urdf = ut.to_urdf(arm)
+            mk, summary = cr.reach_markers(view, arm)
+            print(summary)
+            show(home, text + "\n" + summary, mk)
             brick.coast()
     except Stop as e:
         print("\nSTOPPED: {}".format(e))

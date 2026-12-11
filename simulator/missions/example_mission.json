@@ -1,11 +1,11 @@
 {
   "format": "ev3-mission/1",
   "name": "example (Dec 10 arm): object to destination, around a post",
-  "start": {"joints_deg": [0, 0]},
+  "start": {"home": true},
   "steps": [
     {"name": "pick",  "goal": {"point_cm": [55.4, 46.2]}, "then": "close"},
     {"name": "place", "goal": {"point_cm": [27.8, 59.3]}, "then": "open"},
-    {"name": "home",  "goal": {"joints_deg": [0, 0]}}
+    {"name": "home",  "goal": {"home": true}}
   ],
   "object": {"radius_cm": 3.0},
   "padding_cm": 3.0,

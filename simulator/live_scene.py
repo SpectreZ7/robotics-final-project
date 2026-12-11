@@ -79,6 +79,11 @@ class Scene:
         return {"type": "points", "points_cm": [[p[0], p[1], self.up(h)] for p in pts],
                 "size_cm": size, "color": colour}
 
+    def cells(self, centres, size, colour, h=0.2):
+        """Flat square tiles (size cm) at the given table points: an area, e.g. the reach map."""
+        return {"type": "cubes", "points_cm": [[float(p[0]), float(p[1]), self.up(h)] for p in centres],
+                "size_cm": float(size), "thick_cm": 0.2, "color": colour}
+
     def fan(self, centre, radius, a0, a1, colour, h=0.5, n=40):
         """Filled circle sector (angles in rad, table frame): the sweep a joint can make."""
         pts = []
@@ -134,8 +139,9 @@ def main():
     if args.home or not args.start:
         arm = ut.arm_from_args(args)
         view = Scene(ut.to_urdf(arm))
-        view.show(arm.joint_values([0.0] * len(arm.ranges)),
-                  text="{} at home (learned {})".format(Path(arm.source).name, arm.saved))
+        view.show(arm.joint_values([0.0] * arm.n),
+                  text="{} at home: {} joints on motors {} (learned {})".format(
+                      Path(arm.source).name, arm.n, ", ".join(arm.joints), arm.saved))
         print("showing {} at home".format(arm.source))
 
 
