@@ -202,6 +202,10 @@ class SimArm:
                 hits.append(s)
         return hits
 
+    def joint_values(self, enc):
+        """Encoder degrees [shoulder, elbow] -> URDF joint values {name: rad} (g * encoder)."""
+        return {n: math.radians(g * float(e)) for n, g, e in zip(JOINT_NAMES, (self.g1, self.g2), enc)}
+
     # -- misc -----------------------------------------------------------------------------
     def as_dict(self):
         return asdict(self)
@@ -310,6 +314,38 @@ def find_stalls(model, data_dir=DATA):
             for port in m.group(1).split(","):
                 stalls.append({"file": f.name, "port": port, "target": target, "stopped_at": stopped})
     return stalls
+
+
+def find_calibration(model, data_dir=DATA):
+    """What the robot's logs say about how this body was calibrated (the config file only
+    keeps the end result). model: the arm file as a dict (needs "joints", "saved").
+    -> {"sweeps": {port: {"min", "min_is_limit", "max", "max_is_limit"}}, "sweeps_file",
+        "learn": [{"enc": [..], "seen": {marker id: [x, y] cm}}], "learn_file", "blocked"}
+    sweeps: the newest range measurement (lab/robot_test.py stage 1) of the same motors made
+    before the body was saved; learn: the poses the arm visited while learning this body
+    (lab/camera_pick_place.py), with the markers the camera saw at each."""
+    out = {"sweeps": {}, "sweeps_file": None, "learn": [], "learn_file": None, "blocked": []}
+    data_dir = Path(data_dir)
+    saved = (model.get("saved") or "9999").replace("-", "").replace(":", "").replace(" ", "_")
+    joints = model.get("joints") or []
+    for f in sorted(data_dir.glob("robot_test_*.json"), key=_stamp, reverse=True):
+        if _stamp(f) > saved:
+            continue
+        r = json.loads(f.read_text())
+        rng = (r.get("stages") or {}).get("range")
+        if rng and set(rng) == set(joints):
+            out["sweeps"], out["sweeps_file"] = rng, f.name
+            break
+    for f in sorted(data_dir.glob("camera_pick_place_*.json"), key=_stamp, reverse=True):
+        if _stamp(f) > saved:
+            continue
+        r = json.loads(f.read_text())
+        learn = r.get("learn") or {}
+        if learn.get("poses") and (r.get("args") or {}).get("joints", joints) == joints:
+            out["learn"], out["learn_file"] = learn["poses"], f.name
+            out["blocked"] = (learn.get("info") or {}).get("blocked") or []
+            break
+    return out
 
 
 def sync_from_robot(config=MODEL_FILE, out=GENERATED_MODEL):
