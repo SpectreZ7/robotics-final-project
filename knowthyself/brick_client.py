@@ -96,6 +96,10 @@ class Brick:
         finally:
             self.sock.settimeout(old)
 
+    def gains(self, ports=None, speed_p=None, speed_i=None):
+        """Set (or with no values, read) the motors' speed-controller gains."""
+        return self.call("gains", ports=ports, speed_p=speed_p, speed_i=speed_i)
+
     def stop(self):
         return self.call("stop")
 
