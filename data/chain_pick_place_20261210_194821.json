@@ -1,0 +1,25 @@
+{
+ "time": "2026-12-10 19:48:21",
+ "args": {
+  "host": "fe80::2016:53ff:fe4a:801d%12",
+  "port": 5000,
+  "camera": 0,
+  "object": 31,
+  "dest": 12,
+  "object_height": 11.0,
+  "dps": 30,
+  "grip_duty": 50,
+  "wiggle": 35,
+  "range": [
+   [
+    "D",
+    "-81",
+    "55"
+   ]
+  ],
+  "relearn": false,
+  "reteach": false,
+  "teach_by_jog": false
+ },
+ "runs": []
+}

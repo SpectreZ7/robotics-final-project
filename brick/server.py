@@ -21,6 +21,9 @@ Protocol: one JSON object per line in, one JSON object per line out.
                          Limited force: use to find end stops and to grip.
     {"op": "stop"}    brake all motors
     {"op": "coast"}   cut power to all motors
+    {"op": "gains", "ports": ["A"], "speed_p": 1500, "speed_i": 180}
+                      the speed controller's gains (omit values to just read them); a higher
+                      speed_i pushes harder, sooner, when a load slows the motor down
 Reply: {"ok": true, "result": ...} or {"ok": false, "error": "..."}
 
 The laptop does all the thinking; this file should stay small.
@@ -147,9 +150,11 @@ def wait(ports, timeout, stall_s=STALL_WINDOW_S):
     trace = []
     last_trace = -1.0
 
+    peak = {p: 0 for p in ports}    # most power (duty %) each motor used: 100 = all it has
+
     def result(done, stalled, timed_out):
         return {"done": done, "stalled": stalled, "timed_out": timed_out,
-                "finished_at": finished_at, "settled": settled, "trace": trace}
+                "finished_at": finished_at, "settled": settled, "trace": trace, "peak_duty": peak}
 
     while True:
         t = time.time() - t0
@@ -164,6 +169,8 @@ def wait(ports, timeout, stall_s=STALL_WINDOW_S):
             while len(trace) > 60:  # keep the first 20 rows and the most recent 40
                 del trace[20]
 
+        for p in ports:
+            peak[p] = max(peak[p], abs(motor(p).duty_cycle))
         stalled = []
         for p, s in states.items():
             pos = motor(p).position
@@ -250,6 +257,7 @@ def handle(cmd):
     if op == "state":
         return {p: {"position": motor(p).position,
                     "speed": motor(p).speed,
+                    "duty": motor(p).duty_cycle,
                     "state": motor(p).state} for p in ports_arg(cmd)}
     if op == "reset":
         for p in ports_arg(cmd):
@@ -279,6 +287,15 @@ def handle(cmd):
     if op == "coast":
         stop_all("coast")
         return None
+    if op == "gains":
+        out = {}
+        for p in ports_arg(cmd):
+            m = motor(p)
+            for k in ("speed_p", "speed_i", "speed_d"):
+                if cmd.get(k) is not None:
+                    setattr(m, k, int(cmd[k]))
+            out[p] = {"speed_p": m.speed_p, "speed_i": m.speed_i, "speed_d": m.speed_d}
+        return out
     raise ValueError("unknown op: {}".format(op))
 
 
