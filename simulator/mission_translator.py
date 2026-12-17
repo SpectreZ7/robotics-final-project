@@ -27,14 +27,24 @@ A mission does not depend on the arm's layout: use point goals and "home" and it
   "dps": 30,                        joint speed (deg/s) for the timing and for the robot
   "obstacles": [
     {"name": "post", "type": "box",    "center_cm": [45, 25], "size_cm": [3, 3], "height_cm": 10, "yaw_deg": 0},
-    {"name": "can",  "type": "circle", "center_cm": [30, 40], "radius_cm": 3.5,  "height_cm": 12}
-  ]
+    {"name": "can",  "type": "circle", "center_cm": [30, 40], "radius_cm": 3.5,  "height_cm": 12},
+    {"name": "rod",  "type": "capsule", "a_cm": [20, 50], "b_cm": [30, 50], "radius_cm": 1.5},
+    {"name": "wall", "type": "markers", "markers": [{"id": 21, "xy_cm": [43, 57], "heading_deg": 90}],
+                     "length_cm": 16.5, "depth_cm": 3, "height_cm": 12, "across": false}
+  ],
+  "body": {"link_radius_cm": 3.5, "jaw_cm": 3.0}   (optional: the arm's width for the planner)
 }
 
 A goal is {"point_cm": [x, y]} (where the GRAB POINT must go), {"home": true} (every joint at
 0, as homed), or {"joints_deg": [a, b, ...]} (encoder degrees, one per joint of THIS arm).
 "then" is "open", "close" or left out. An obstacle file is {"units": "cm" | "m", "obstacles": [...]}
 with the same entries; its obstacles are added to the mission's.
+
+A "markers" obstacle is what lab/chain_pick_place.py makes of the ArUco markers it sees on
+top of a box (knowthyself/collide.obstacles_from_markers): length_cm x depth_cm (default
+16.5 x 3, 12 high) along the marker's x axis (y if "across"), or along the line through 2+
+markers; markers further than one length apart are separate obstacles. Every obstacle is
+planned round as knowthyself/collide.py capsules (collide_bridge.py): boxes exactly.
 """
 import argparse
 import json
@@ -46,6 +56,8 @@ SIM = Path(__file__).resolve().parent
 FORMAT = "ev3-mission/1"
 ACTIONS = (None, "open", "close")
 DEFAULTS = {"padding_cm": 3.0, "dps": 30.0, "object_radius_cm": 0.0}
+# an obstacle with ArUco markers on top, as lab/chain_pick_place.py assumes (its --obstacle-*)
+MARKER_OBSTACLE = {"length_cm": 16.5, "depth_cm": 3.0, "height_cm": 12.0}
 
 
 class MissionError(ValueError):
@@ -105,10 +117,44 @@ def _target(spec, where):
     return {"point_cm": _pair(spec["point_cm"], "{}.point_cm".format(where))}
 
 
+def _marker(m, scale, where):
+    """{"id": 21, "xy_cm": [x, y], "heading_deg": h} or [id, x, y, heading_deg]."""
+    try:
+        if isinstance(m, dict):
+            i, xy, h = m["id"], m.get("xy_cm", m.get("xy")), m.get("heading_deg", 0.0)
+        else:
+            i, xy, h = m[0], m[1:3], m[3] if len(m) > 3 else 0.0
+        return {"id": int(i), "xy_cm": [scale * v for v in _pair(xy, where)], "heading_deg": float(h)}
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise MissionError("{}: expected {{\"id\": 21, \"xy_cm\": [x, y], \"heading_deg\": 0}}, got {!r}".format(where, m))
+
+
 def _obstacle(spec, scale, where):
     if not isinstance(spec, dict):
         raise MissionError("{}: expected an object".format(where))
     kind = spec.get("type", "box")
+    if kind == "markers":       # as lab/chain_pick_place.py makes them from markers on top of a box
+        marks = [_marker(m, scale, "{}.markers[{}]".format(where, i)) for i, m in enumerate(spec.get("markers") or [])]
+        if not marks:
+            raise MissionError("{}: a markers obstacle needs at least one marker".format(where))
+        ob = {"name": str(spec.get("name", where)), "type": kind, "markers": marks,
+              "center_cm": [sum(m["xy_cm"][k] for m in marks) / len(marks) for k in (0, 1)],
+              "height_cm": scale * float(spec.get("height_cm", MARKER_OBSTACLE["height_cm"] / scale)),
+              "length_cm": scale * float(spec.get("length_cm", MARKER_OBSTACLE["length_cm"] / scale)),
+              "depth_cm": scale * float(spec.get("depth_cm", MARKER_OBSTACLE["depth_cm"] / scale)),
+              "across": bool(spec.get("across", False))}
+        if ob["length_cm"] <= 0 or ob["depth_cm"] <= 0:
+            raise MissionError("{}: length and depth must be positive".format(where))
+        return ob
+    if kind == "capsule":
+        a = [scale * v for v in _pair(spec.get("a_cm"), where + ".a_cm")]
+        b = [scale * v for v in _pair(spec.get("b_cm"), where + ".b_cm")]
+        r = scale * float(spec.get("radius_cm", 0.0))
+        if r < 0:
+            raise MissionError("{}: radius must be >= 0".format(where))
+        return {"name": str(spec.get("name", where)), "type": kind, "a_cm": a, "b_cm": b, "radius_cm": r,
+                "center_cm": [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+                "height_cm": scale * float(spec.get("height_cm", 10.0 / scale))}
     ob = {"name": str(spec.get("name", where)), "type": kind,
           "center_cm": [scale * v for v in _pair(spec.get("center_cm", spec.get("center")), where + ".center_cm")],
           "height_cm": scale * float(spec.get("height_cm", spec.get("height", 10.0 / scale)))}
@@ -124,7 +170,7 @@ def _obstacle(spec, scale, where):
             raise MissionError("{}: radius must be positive".format(where))
         ob["radius_cm"] = scale * r
     else:
-        raise MissionError("{}: type must be box or circle, not {!r}".format(where, kind))
+        raise MissionError("{}: type must be box, circle, capsule or markers, not {!r}".format(where, kind))
     return ob
 
 
@@ -181,6 +227,12 @@ def load_mission(path, obstacle_files=()):
         "dps": float(data.get("dps", DEFAULTS["dps"])),
         "object_radius_cm": float((data.get("object") or {}).get("radius_cm", DEFAULTS["object_radius_cm"])),
     }
+    body = data.get("body") or {}
+    if body:
+        try:
+            mission["body"] = {k: float(body[k]) for k in ("link_radius_cm", "jaw_cm") if k in body}
+        except (TypeError, ValueError):
+            raise MissionError("{}: body: link_radius_cm and jaw_cm are numbers (cm)".format(where))
     if mission["padding_cm"] < 0 or mission["dps"] <= 0 or mission["object_radius_cm"] < 0:
         raise MissionError("{}: padding_cm and object radius must be >= 0, dps > 0".format(where))
     return mission
@@ -200,8 +252,15 @@ def describe(mission):
                                                        ", then " + s["action"] if s["action"] else "",
                                                        "  [carrying]" if s["carrying"] else ""))
     for ob in mission["obstacles"]:
-        size = ("{:.1f} x {:.1f} cm, yaw {:.0f}".format(*ob["size_cm"], ob["yaw_deg"]) if ob["type"] == "box"
-                else "r {:.1f} cm".format(ob["radius_cm"]))
+        if ob["type"] == "box":
+            size = "{:.1f} x {:.1f} cm, yaw {:.0f}".format(*ob["size_cm"], ob["yaw_deg"])
+        elif ob["type"] == "markers":
+            size = "markers {}, {:.1f} x {:.1f} cm{}".format(", ".join(str(m["id"]) for m in ob["markers"]),
+                                                          ob["length_cm"], ob["depth_cm"], " (across)" if ob["across"] else "")
+        elif ob["type"] == "capsule":
+            size = "({:.1f}, {:.1f})-({:.1f}, {:.1f}), r {:.1f} cm".format(*ob["a_cm"], *ob["b_cm"], ob["radius_cm"])
+        else:
+            size = "r {:.1f} cm".format(ob["radius_cm"])
         lines.append("obstacle  {:<10} {} at ({:.1f}, {:.1f}) cm, {}".format(ob["name"], ob["type"], *ob["center_cm"], size))
     lines.append("settings  padding {:.1f} cm, object radius {:.1f} cm, {:.0f} deg/s".format(
         mission["padding_cm"], mission["object_radius_cm"], mission["dps"]))
@@ -211,7 +270,7 @@ def describe(mission):
 def to_moveit_obstacles(mission, table_z="down"):
     """Obstacles in the schema of ros2_ws/.../config/obstacles.yaml (metres, frame "world"
     of the URDF from URDF_translator.py: corner marker 0, z up). JSON is valid YAML, so
-    load_obstacles reads the result as it is. Circles become their bounding boxes."""
+    load_obstacles reads the result as it is. Circles, capsules become their bounding boxes."""
     flip = -1.0 if table_z == "down" else 1.0
     out = []
     for ob in mission["obstacles"]:
@@ -220,6 +279,17 @@ def to_moveit_obstacles(mission, table_z="down"):
         if ob["type"] == "box":
             sx, sy = ob["size_cm"]
             yaw = flip * ob["yaw_deg"]
+        elif ob["type"] == "capsule":
+            (ax, ay), (bx, by) = ob["a_cm"], ob["b_cm"]
+            sx, sy = math.hypot(bx - ax, by - ay) + 2 * ob["radius_cm"], 2 * ob["radius_cm"]
+            yaw = flip * math.degrees(math.atan2(by - ay, bx - ax))
+        elif ob["type"] == "markers":   # the box the markers sit on (one marker, or the first to the last)
+            m = ob["markers"]
+            if len(m) >= 2:
+                ang = math.atan2(m[-1]["xy_cm"][1] - m[0]["xy_cm"][1], m[-1]["xy_cm"][0] - m[0]["xy_cm"][0])
+            else:
+                ang = math.radians(m[0]["heading_deg"]) + (math.pi / 2 if ob["across"] else 0.0)
+            sx, sy, yaw = ob["length_cm"], ob["depth_cm"], flip * math.degrees(ang)
         else:
             sx = sy = 2 * ob["radius_cm"]
             yaw = 0.0

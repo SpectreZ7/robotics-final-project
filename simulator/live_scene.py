@@ -104,6 +104,16 @@ class Scene:
         return {"type": "cube", "points_cm": [[xy[0], xy[1], self.up(height / 2)]], "yaw": yaw,
                 "scale_cm": [size[0], size[1], height], "color": colour}
 
+    def capsule(self, a, b, radius, colour, height=1.0):
+        """A knowthyself/collide.py obstacle: a box between two half-round ends -> [markers]."""
+        (ax, ay), (bx, by) = a, b
+        length = math.hypot(bx - ax, by - ay)
+        out = [self.disc((ax, ay), radius, colour, height), self.disc((bx, by), radius, colour, height)]
+        if length > 1e-6:
+            out.append(self.box(((ax + bx) / 2, (ay + by) / 2), (length, 2 * radius),
+                                math.atan2(by - ay, bx - ax), colour, height))
+        return out
+
 
 # ---------------------------------------------------------------------------------------
 # The viewer in the container

@@ -230,16 +230,18 @@ def main():
             for k, p in enumerate(joints):
                 ends = {}
                 reached = [0.0, 0.0]
+                shown = k + 1                      # the arm drawn up to this joint's link
+                cr.show_links(view, arm, None if shown >= arm.n else shown)
 
-                def markers():
-                    mk = []
+                def markers(k=k, shown=shown):
+                    mk = cr.marker_labels(view, arm, home, shown=shown)
                     if reached[1] - reached[0] >= 1:
-                        fan, _ = cr.sweep_fan(view, arm, k, reached[0], reached[1], home, ls.faded(ls.BLUE, 0.25))
+                        fan, _ = cr.sweep_fan(view, arm, k, reached[0], reached[1], home, ls.faded(ls.BLUE, 0.25), shown)
                         mk.append(fan)
                     for side, (v, lim) in ends.items():
                         e = list(home)
                         e[k] = v
-                        g = arm.grab([e])[0]
+                        g = cr.link_end(arm, [e], shown)[0]
                         mk.append(view.label(g - [0, 3], "{:+.0f}{}".format(v, " stop" if lim else ""), ls.CYAN, 2.2))
                     return mk
 
@@ -268,7 +270,8 @@ def main():
                         "Arm locked; RViz shows the joint through its range".format(
                             p, k + 1, rng[0], rng[1], lo, " stop" if lo_hit else "", hi, " stop" if hi_hit else ""))
                 print(text)
-                fixed = cr.joint_scene(view, arm, k, rng[0], rng[1], None, home)
+                fixed = cr.joint_scene(view, arm, k, rng[0], rng[1], None, home, shown) + \
+                    cr.marker_labels(view, arm, home, shown=shown)
                 play = cr.Player(view, arm)
                 route = []
                 for v in (rng[0], rng[1], 0.0):
@@ -276,8 +279,8 @@ def main():
                     e[k] = v
                     route.append(e)
 
-                def trail(e, done, fixed=fixed):
-                    return fixed + [view.line(arm.grab(np.array(done)), ls.YELLOW, 0.5, h=2.5)]
+                def trail(e, done, fixed=fixed, shown=shown):
+                    return fixed + [view.line(cr.link_end(arm, done, shown), ls.YELLOW, 0.5, h=2.5)]
                 play.hold(home, text, fixed, 1.0)
                 play.move([home] + route, args.show_dps, text, trail)
                 play.hold(home, text, fixed, 1.0)

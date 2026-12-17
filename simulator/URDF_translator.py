@@ -592,10 +592,12 @@ def _box(vec, width, height, material):
             '    <collision>{o}{g}</collision>\n').format(o=origin, g=geom, m=material)
 
 
-def to_urdf(arm, table_z="down"):
+def to_urdf(arm, table_z="down", show_links=None):
     """ChainArm -> URDF text (metres, radians). Links base_link, link1 .. linkN, joints
     joint1 .. jointN, frames tool0 (grab point) and marker_<id> (each link's marker).
-    Link k's frame sits on joint k's pivot, turned with link k (its marker's heading)."""
+    Link k's frame sits on joint k's pivot, turned with link k (its marker's heading).
+    show_links: draw only links 1 .. show_links (the rest keep their joints and frames,
+    but no shape: RViz shows the arm as far as it has been found)."""
     g = arm.geometry
     m = 0.01
     h, z = g["link_height_cm"] * m, g["arm_height_cm"] * m
@@ -629,6 +631,7 @@ def to_urdf(arm, table_z="down"):
            br=g["base_radius_cm"] * m, z=z, bcz=-up_sign * z / 2,
            x0=arm.base[0] * m, y0=arm.base[1] * m, bz=up_sign * z)]
     for k in range(arm.n):
+        shown = show_links is None or k < show_links
         c = np.asarray(arm.centres[k], float)
         if k + 1 < arm.n:
             nxt = np.asarray(arm.pivots[k + 1], float) - c
@@ -640,8 +643,7 @@ def to_urdf(arm, table_z="down"):
         a, b = sorted((abs(s) * arm.ranges[k][0] * DEG, abs(s) * arm.ranges[k][1] * DEG))
         parts.append("""
   <link name="link{i}">
-{box}    <visual><geometry><cylinder radius="{hub:.4f}" length="{h:.4f}"/></geometry><material name="{hm}"/></visual>
-  </link>
+{box}{hub_visual}  </link>
   <joint name="joint{i}" type="revolute">
     <!-- motor {port}, marker {mid}, {slope:+.3f} joint deg per motor deg -->
     <parent link="{parent}"/><child link="link{i}"/>
@@ -654,10 +656,12 @@ def to_urdf(arm, table_z="down"):
     <parent link="link{i}"/><child link="marker_{mid}"/>
     <origin xyz="{mx:.4f} {my:.4f} 0"/>
   </joint>
-""".format(i=k + 1, box=_box(nxt * m, arm.width(k) * m, h, "lego_white"), hub=0.6 * arm.width(k) * m, h=h,
-           hm="lego_red" if k else "lego_grey", port=arm.joints[k], mid=arm.markers[k], slope=s,
+""".format(i=k + 1, box=_box(nxt * m, arm.width(k) * m, h, "lego_white") if shown else "",
+           port=arm.joints[k], mid=arm.markers[k], slope=s,
            parent="base_link" if k == 0 else "link{}".format(k), origin=origin, off=arm.offset[k],
-           sign=1 if s >= 0 else -1, lo=a, hi=b, mx=-c[0] * m, my=-c[1] * m))
+           sign=1 if s >= 0 else -1, lo=a, hi=b, mx=-c[0] * m, my=-c[1] * m,
+           hub_visual='    <visual><geometry><cylinder radius="{:.4f}" length="{:.4f}"/></geometry><material name="{}"/></visual>\n'.format(
+               0.6 * arm.width(k) * m, h, "lego_red" if k else "lego_grey") if shown else ""))
     gp = tool - np.asarray(arm.centres[-1], float)
     parts.append("""
   <!-- grab point (between the open jaws) -->

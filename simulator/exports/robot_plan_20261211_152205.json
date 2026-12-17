@@ -1,0 +1,5634 @@
+{
+ "format": "ev3-robot-plan/1",
+ "created": "2026-12-11T15:22:05",
+ "mission": "marker wall: way round (wall end-on)",
+ "model": "/Users/oliverwendel/Documents/GitHub/robotics-final-project/config/chain_model_10-30.json",
+ "joints": {
+  "joint1": "B",
+  "joint2": "C"
+ },
+ "gripper_port": "A",
+ "dps": 30.0,
+ "units": "encoder deg from home",
+ "start_deg": {
+  "B": 0.0,
+  "C": 0.0
+ },
+ "ranges_deg": {
+  "B": [
+   -45.0,
+   84.0
+  ],
+  "C": [
+   -150.0,
+   105.0
+  ]
+ },
+ "duration_s": 28.985,
+ "ops": [
+  {
+   "op": "note",
+   "text": "step pick"
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 1,
+    "C": -5
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 2,
+    "C": -10
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 3,
+    "C": -14
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 4,
+    "C": -19
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 5,
+    "C": -24
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 6,
+    "C": -29
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 7,
+    "C": -33
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 8,
+    "C": -38
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 9,
+    "C": -43
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 10,
+    "C": -48
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 11,
+    "C": -52
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 11,
+    "C": -57
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 12,
+    "C": -62
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 13,
+    "C": -67
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 14,
+    "C": -72
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 15,
+    "C": -76
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 16,
+    "C": -81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 17,
+    "C": -86
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 18,
+    "C": -91
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 19,
+    "C": -95
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 20,
+    "C": -100
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.2
+  },
+  {
+   "op": "gripper",
+   "action": "close"
+  },
+  {
+   "op": "note",
+   "text": "step place"
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 20,
+    "C": -98
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 19,
+    "C": -97
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 18,
+    "C": -95
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 18,
+    "C": -93
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 17,
+    "C": -91
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 17,
+    "C": -90
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 16,
+    "C": -88
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 15,
+    "C": -86
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 15,
+    "C": -84
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 14,
+    "C": -83
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 14,
+    "C": -81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 13,
+    "C": -79
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 12,
+    "C": -77
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 12,
+    "C": -76
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 11,
+    "C": -74
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 11,
+    "C": -72
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 10,
+    "C": -70
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 9,
+    "C": -69
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 9,
+    "C": -67
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 8,
+    "C": -65
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 8,
+    "C": -64
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 7,
+    "C": -62
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 6,
+    "C": -60
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 6,
+    "C": -58
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 5,
+    "C": -57
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 5,
+    "C": -55
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 4,
+    "C": -53
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 3,
+    "C": -51
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 3,
+    "C": -50
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 2,
+    "C": -48
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 2,
+    "C": -46
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 1,
+    "C": -44
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 1,
+    "C": -43
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 0,
+    "C": -41
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -1,
+    "C": -39
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -1,
+    "C": -37
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -2,
+    "C": -36
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -2,
+    "C": -34
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -3,
+    "C": -32
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -4,
+    "C": -30
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -4,
+    "C": -29
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -5,
+    "C": -27
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -5,
+    "C": -25
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -6,
+    "C": -23
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -7,
+    "C": -22
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -7,
+    "C": -20
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -8,
+    "C": -18
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -8,
+    "C": -16
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -9,
+    "C": -15
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -10,
+    "C": -13
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -10,
+    "C": -11
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -11,
+    "C": -9
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -11,
+    "C": -8
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -12,
+    "C": -6
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -13,
+    "C": -4
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -13,
+    "C": -2
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -14,
+    "C": -1
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -14,
+    "C": 1
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -15,
+    "C": 3
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -16,
+    "C": 5
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -16,
+    "C": 6
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -17,
+    "C": 8
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -17,
+    "C": 10
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -18,
+    "C": 11
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -19,
+    "C": 13
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -19,
+    "C": 15
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -20,
+    "C": 17
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -20,
+    "C": 18
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -21,
+    "C": 20
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -21,
+    "C": 22
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -22,
+    "C": 24
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -23,
+    "C": 25
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -23,
+    "C": 27
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -24,
+    "C": 29
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -24,
+    "C": 31
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -25,
+    "C": 32
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -26,
+    "C": 34
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -26,
+    "C": 36
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -27,
+    "C": 38
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -27,
+    "C": 39
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -28,
+    "C": 41
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -29,
+    "C": 43
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -29,
+    "C": 45
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -30,
+    "C": 46
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -30,
+    "C": 48
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -31,
+    "C": 50
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -32,
+    "C": 52
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -32,
+    "C": 53
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -33,
+    "C": 55
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -33,
+    "C": 57
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -34,
+    "C": 59
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -35,
+    "C": 60
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -35,
+    "C": 62
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -36,
+    "C": 64
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -36,
+    "C": 66
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -37,
+    "C": 67
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -38,
+    "C": 69
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -38,
+    "C": 71
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -39,
+    "C": 73
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -39,
+    "C": 74
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -40,
+    "C": 76
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -40,
+    "C": 78
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -39,
+    "C": 79
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -38,
+    "C": 80
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -37,
+    "C": 80
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -37,
+    "C": 81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -36,
+    "C": 82
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -34,
+    "C": 82
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -33,
+    "C": 81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -32,
+    "C": 81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -30,
+    "C": 81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -29,
+    "C": 81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -27,
+    "C": 80
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -26,
+    "C": 80
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -25,
+    "C": 80
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -23,
+    "C": 79
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -22,
+    "C": 79
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -20,
+    "C": 79
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -19,
+    "C": 78
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -18,
+    "C": 78
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -16,
+    "C": 78
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -15,
+    "C": 77
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -13,
+    "C": 77
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -12,
+    "C": 77
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -11,
+    "C": 76
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -9,
+    "C": 76
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -8,
+    "C": 75
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -8,
+    "C": 74
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -7,
+    "C": 73
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -6,
+    "C": 72
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -5,
+    "C": 72
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -4,
+    "C": 71
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -3,
+    "C": 70
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -3,
+    "C": 69
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -2,
+    "C": 68
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -1,
+    "C": 67
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 0,
+    "C": 66
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 1,
+    "C": 65
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 1,
+    "C": 64
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 2,
+    "C": 64
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 3,
+    "C": 63
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 4,
+    "C": 62
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 5,
+    "C": 61
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 5,
+    "C": 60
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 6,
+    "C": 59
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 7,
+    "C": 58
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 8,
+    "C": 57
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 9,
+    "C": 56
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 9,
+    "C": 56
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 10,
+    "C": 55
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 11,
+    "C": 54
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 12,
+    "C": 53
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 13,
+    "C": 52
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 14,
+    "C": 51
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 14,
+    "C": 50
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 15,
+    "C": 49
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 16,
+    "C": 48
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 17,
+    "C": 48
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 18,
+    "C": 47
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 18,
+    "C": 46
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 19,
+    "C": 45
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 20,
+    "C": 44
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 21,
+    "C": 43
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 22,
+    "C": 42
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 22,
+    "C": 41
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 23,
+    "C": 40
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 24,
+    "C": 40
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 25,
+    "C": 39
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 26,
+    "C": 38
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 26,
+    "C": 37
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 27,
+    "C": 36
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 28,
+    "C": 35
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 29,
+    "C": 34
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 30,
+    "C": 33
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 31,
+    "C": 31
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 32,
+    "C": 28
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 33,
+    "C": 25
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 34,
+    "C": 22
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 36,
+    "C": 20
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 37,
+    "C": 17
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 38,
+    "C": 14
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 39,
+    "C": 11
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 40,
+    "C": 8
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 42,
+    "C": 6
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 43,
+    "C": 3
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 44,
+    "C": 0
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "gripper",
+   "action": "open"
+  },
+  {
+   "op": "note",
+   "text": "step home"
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 43,
+    "C": 1
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 43,
+    "C": 2
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 42,
+    "C": 4
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 41,
+    "C": 5
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 41,
+    "C": 6
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 40,
+    "C": 7
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 39,
+    "C": 8
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 39,
+    "C": 9
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 38,
+    "C": 10
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 37,
+    "C": 11
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 37,
+    "C": 12
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 36,
+    "C": 13
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 35,
+    "C": 15
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 35,
+    "C": 16
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 34,
+    "C": 17
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 33,
+    "C": 18
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 33,
+    "C": 19
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 32,
+    "C": 20
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 31,
+    "C": 21
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 31,
+    "C": 22
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 30,
+    "C": 23
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 29,
+    "C": 25
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 29,
+    "C": 26
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 28,
+    "C": 27
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 27,
+    "C": 28
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 27,
+    "C": 29
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 26,
+    "C": 30
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 25,
+    "C": 31
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 25,
+    "C": 32
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 24,
+    "C": 33
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 23,
+    "C": 34
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 23,
+    "C": 36
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 22,
+    "C": 37
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 21,
+    "C": 38
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 21,
+    "C": 39
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 20,
+    "C": 40
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 19,
+    "C": 41
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 19,
+    "C": 42
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 18,
+    "C": 43
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 17,
+    "C": 44
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 17,
+    "C": 46
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 16,
+    "C": 47
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 15,
+    "C": 48
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 15,
+    "C": 49
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 14,
+    "C": 50
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 13,
+    "C": 51
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 13,
+    "C": 52
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 12,
+    "C": 53
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 11,
+    "C": 54
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 11,
+    "C": 56
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 10,
+    "C": 57
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 9,
+    "C": 58
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 8,
+    "C": 59
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 8,
+    "C": 59
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 7,
+    "C": 60
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 6,
+    "C": 61
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 5,
+    "C": 62
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 4,
+    "C": 62
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 3,
+    "C": 63
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 2,
+    "C": 64
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 1,
+    "C": 65
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 0,
+    "C": 65
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 0,
+    "C": 66
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -1,
+    "C": 67
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -2,
+    "C": 68
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -3,
+    "C": 69
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -4,
+    "C": 69
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -5,
+    "C": 70
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -6,
+    "C": 71
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -7,
+    "C": 72
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -7,
+    "C": 72
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -8,
+    "C": 73
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -9,
+    "C": 74
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -10,
+    "C": 74
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -12,
+    "C": 75
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -13,
+    "C": 75
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -14,
+    "C": 76
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -16,
+    "C": 76
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -17,
+    "C": 77
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -18,
+    "C": 77
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -20,
+    "C": 78
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -21,
+    "C": 78
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -22,
+    "C": 79
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -24,
+    "C": 79
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -25,
+    "C": 80
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -26,
+    "C": 80
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -28,
+    "C": 81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -29,
+    "C": 81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -30,
+    "C": 82
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -32,
+    "C": 82
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -34,
+    "C": 82
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -36,
+    "C": 82
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -37,
+    "C": 81
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -37,
+    "C": 80
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -38,
+    "C": 80
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -39,
+    "C": 79
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -40,
+    "C": 78
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -39,
+    "C": 77
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -39,
+    "C": 75
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -39,
+    "C": 74
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -38,
+    "C": 72
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -38,
+    "C": 71
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -37,
+    "C": 70
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -37,
+    "C": 68
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -37,
+    "C": 67
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -36,
+    "C": 65
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -36,
+    "C": 64
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.0
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -35,
+    "C": 62
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -34,
+    "C": 60
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -33,
+    "C": 58
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -32,
+    "C": 57
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -31,
+    "C": 55
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -30,
+    "C": 53
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -29,
+    "C": 51
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -28,
+    "C": 49
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -27,
+    "C": 47
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -26,
+    "C": 46
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -25,
+    "C": 44
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -24,
+    "C": 42
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -22,
+    "C": 40
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -21,
+    "C": 38
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -20,
+    "C": 36
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -19,
+    "C": 35
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -18,
+    "C": 33
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -17,
+    "C": 31
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -16,
+    "C": 29
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -15,
+    "C": 27
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -14,
+    "C": 26
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -13,
+    "C": 24
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -12,
+    "C": 22
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -11,
+    "C": 20
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -10,
+    "C": 18
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -9,
+    "C": 16
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -8,
+    "C": 15
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -7,
+    "C": 13
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -6,
+    "C": 11
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -5,
+    "C": 9
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -4,
+    "C": 7
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -3,
+    "C": 5
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -2,
+    "C": 4
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": -1,
+    "C": 2
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  },
+  {
+   "op": "move_many",
+   "targets": {
+    "B": 0,
+    "C": 0
+   },
+   "dps": 30.0
+  },
+  {
+   "op": "wait",
+   "ports": [
+    "B",
+    "C"
+   ],
+   "timeout": 5.1
+  }
+ ]
+}

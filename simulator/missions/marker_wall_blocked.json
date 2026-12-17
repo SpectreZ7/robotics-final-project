@@ -1,0 +1,18 @@
+{
+  "format": "ev3-mission/1",
+  "name": "marker wall: blocked (wall across the way)",
+  "start": {"home": true},
+  "steps": [
+    {"name": "pick",  "goal": {"point_cm": [35.7, 7.5]},  "then": "close"},
+    {"name": "place", "goal": {"point_cm": [49.2, 53.6]}, "then": "open"},
+    {"name": "home",  "goal": {"home": true}}
+  ],
+  "object": {"radius_cm": 3.5},
+  "padding_cm": 1.5,
+  "dps": 30,
+  "obstacles": [
+    {"name": "wall", "type": "markers",
+     "markers": [{"id": 21, "xy_cm": [46, 38], "heading_deg": 0}, {"id": 22, "xy_cm": [54, 38], "heading_deg": 0}],
+     "length_cm": 16.5, "depth_cm": 3, "height_cm": 12}
+  ]
+}

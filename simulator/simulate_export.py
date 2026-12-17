@@ -74,8 +74,11 @@ def collision_verdict(sol):
     gaps = [s["min_clearance_cm"] for s in sol["steps"] if s.get("min_clearance_cm") is not None]
     if not sol["mission"]["obstacles"]:
         return False, ["no obstacles in the mission"]
-    slop = (", outline widened for the joints' slop" if sol.get("slop_used")
-            else ", slop NOT included" if sol["arm"].get("slop_deg") else "")
+    if sol.get("planner") == "collide":
+        slop = ", planned with knowthyself/collide.py (joint ranges less half the slop)"
+    else:
+        slop = (", outline widened for the joints' slop" if sol.get("slop_used")
+                else ", slop NOT included" if sol["arm"].get("slop_deg") else "")
     return False, ["closest the arm gets to an obstacle: {:.1f} cm (safety margin {:.1f} cm{})".format(min(gaps), pad, slop)
                    if gaps else "no simulated motion to check"]
 

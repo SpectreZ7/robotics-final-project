@@ -4,7 +4,10 @@
     python simulator/simulate_show.py                     # the newest solution
     python simulator/simulate_show.py simulator/solutions/solution_X.json --start --loop
 
-Shows the obstacles (grey) with their safety margin (dashed), each step's goal and the
+Shows the obstacles (grey; markers-type ones as the capsules knowthyself/collide.py plans
+round, their markers as white dots) with their safety margin, the reach map behind it all
+(knowthyself/reachmap.py, from the start pose: green = the object can go there, amber = in
+reach but not clear of the obstacles from here; --no-reach), each step's goal and the
 path the grab point will take, the verdict (GO / REFUSED, collision detected or not), then
 moves the arm through the plan in real time (--speed to change): the gripper's open /
 close as a pause, the carried object as a disc at the grab point. Any arm: it is the one
@@ -50,6 +53,20 @@ def obstacle_markers(view, mission):
     for ob in mission["obstacles"]:
         c = np.asarray(ob["center_cm"], float)
         h = float(ob.get("height_cm", 10))
+        if ob["type"] in ("capsule", "markers"):
+            import collide_bridge as kb
+            caps = ob.get("capsules") or []
+            if not caps:
+                kb.obstacles_of({"obstacles": [ob]})
+                caps = ob["capsules"]
+            for k in caps:
+                mk += view.capsule(k["a_cm"], k["b_cm"], k["radius_cm"], ls.GREY, h)
+                ring = kb.capsule_outline(k["a_cm"], k["b_cm"], k["radius_cm"] + pad).tolist()
+                mk.append(view.line(ring, ls.faded(ls.GREY, 0.8), 0.3, h=0.5))
+            if ob.get("markers"):
+                mk.append(view.dots([m["xy_cm"] for m in ob["markers"]], ls.WHITE, 1.5, h=h + 0.5))
+            mk.append(view.label(c, ob["name"], ls.WHITE, 1.6, h=h + 2))
+            continue
         if ob["type"] == "circle":
             r = ob["radius_cm"]
             mk.append(view.disc(c, r, ls.GREY, h))
@@ -99,6 +116,8 @@ def main():
     ap.add_argument("--start", action="store_true", help="(re)start RViz + the live view first")
     ap.add_argument("--speed", type=float, default=1.0)
     ap.add_argument("--loop", action="store_true")
+    ap.add_argument("--no-reach", action="store_true", help="leave the reach map out")
+    ap.add_argument("--reach-cell", type=float, default=1.0, help="reach map tile size, cm")
     args = ap.parse_args()
     path = Path(args.solution) if args.solution else newest()
     sol = json.loads(path.read_text())
@@ -108,15 +127,23 @@ def main():
         print(ls.start_viewer())
         time.sleep(3)
     view = ls.Scene(ut.to_urdf(arm))
-    fixed = obstacle_markers(view, mission) + plan_markers(view, sol)
+    start = sol["steps"][0]["waypoints"][0][1:] if sol["steps"] and sol["steps"][0].get("waypoints") else [0.0] * arm.n
+    behind = []
+    if not args.no_reach:
+        import calibration_replay as cr
+        import collide_bridge as kb
+        body = kb.body_of(arm, mission)
+        behind, summary = cr.reach_markers(view, arm, args.reach_cell, kb.obstacles_of(mission),
+                                           body.chain.q_from_enc(start), body, mission["padding_cm"])
+        print(summary)
+    fixed = behind + obstacle_markers(view, mission) + plan_markers(view, sol)
     verdict = verdict_text(sol)
-    title = "Simulation: {} -- {} joints on motors {}\n{}".format(mission["name"], arm.n, ", ".join(arm.joints), verdict)
+    title = "{} ({} planner)\n{}".format(mission["name"], sol.get("planner", "sim"), verdict)
     print(verdict)
 
     def show(enc, text, extra=()):
         view.show(arm.joint_values(enc), text=text, markers=fixed + list(extra))
 
-    start = sol["steps"][0]["waypoints"][0][1:] if sol["steps"] and sol["steps"][0].get("waypoints") else [0.0] * arm.n
     try:
         while True:
             show(start, title)

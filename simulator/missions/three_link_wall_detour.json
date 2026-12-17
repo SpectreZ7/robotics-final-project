@@ -1,0 +1,59 @@
+{
+  "format": "ev3-mission/1",
+  "start": {
+    "home": true
+  },
+  "steps": [
+    {
+      "name": "pick",
+      "goal": {
+        "point_cm": [
+          51.1,
+          1.2
+        ]
+      },
+      "then": "close"
+    },
+    {
+      "name": "place",
+      "goal": {
+        "point_cm": [
+          42.7,
+          48.7
+        ]
+      },
+      "then": "open"
+    },
+    {
+      "name": "home",
+      "goal": {
+        "home": true
+      }
+    }
+  ],
+  "object": {
+    "radius_cm": 3.5
+  },
+  "padding_cm": 1.5,
+  "dps": 30,
+  "name": "3-link arm: way round a marker wall",
+  "obstacles": [
+    {
+      "name": "wall",
+      "type": "markers",
+      "markers": [
+        {
+          "id": 21,
+          "xy_cm": [
+            62,
+            14
+          ],
+          "heading_deg": 0
+        }
+      ],
+      "length_cm": 16.5,
+      "depth_cm": 3,
+      "height_cm": 12
+    }
+  ]
+}

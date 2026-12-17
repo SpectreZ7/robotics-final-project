@@ -6,15 +6,22 @@
     python simulator/simulate_solve.py MISSION --model data/arm_model_bad_fit_20261204_1621.json --show
 
 The arm is whatever the robot learned about itself (URDF_translator.py): any number of
-joints, on any motor ports. For every step:
+joints, on any motor ports. Planner (--planner):
+  collide (default) knowthyself/collide.py, what lab/chain_pick_place.py runs on the robot
+          (collide_bridge.py): the arm as capsules round its learned skeleton (links
+          --link-radius 3.5 cm, jaws 3 cm past the grab point, the carried object), every
+          obstacle as capsules, the joint ranges less half the slop at each end; straight
+          joint move if it is clear, else a joint-space grid search (2 deg, coarser for 3
+          joints) with every step checked, shortcut; near an obstacle each move is cut into
+          small steps (collide.steps) so joints not arriving together cannot cut a corner.
+  sim     the simulator's own: the outline widened for the slop, the full joint ranges,
+          a --res deg grid (kept for comparison).
+For every step:
   1. goal -> joint poses: a table point becomes the joint poses that put the GRAB POINT
-     there, inside the allowed joint ranges (URDF_translator.ChainArm.ik); "home" = all
-     encoders 0; or explicit encoder degrees, one per joint.
-  2. route: if the straight joint-space move is clear, take it; otherwise search the
-     joint-space grid (encoder degrees, --res apart; coarser with more joints, so the grid
-     stays under MAX_CELLS) for a route that keeps the whole arm
-     (links, jaws, and the object while it is carried) at least padding_cm from every
-     obstacle, then straighten it into as few straight moves as possible.
+     there, inside the joint ranges; "home" = all encoders 0; or explicit encoder degrees,
+     one per joint.
+  2. route: a path that keeps the whole arm (links, jaws, and the object while it is
+     carried) at least padding_cm from every obstacle, in straight joint-space moves.
      Straight in joint space is what brick/server.py's move_many does (all joints arrive
      together), so the simulated motion is the motion the robot will make.
   3. simulate: time it at the mission's speed, sample it, and re-check the clearance.
@@ -46,6 +53,7 @@ FORMAT = "ev3-solution/1"
 CHECK_STEP_DEG = 0.5     # straight moves are collision-checked at least this finely
 GRIPPER_S = 5.0          # time allowed for an open / close (worm gear, ~1100 motor deg)
 MAX_CELLS = 200000       # joint-space grid size limit (3 joints: ~4 deg cells)
+DEG = math.pi / 180
 
 
 # ----------------------------------------------------------------------------------------
@@ -81,7 +89,11 @@ def _seg_rect(P, Q, hx, hy):
 
 
 def seg_obstacle(P, Q, ob):
-    """Distance from each segment to the obstacle's outline (negative = inside a circle)."""
+    """Distance from each segment to the obstacle's outline (negative = inside a circle or capsule)."""
+    if ob["type"] in ("capsule", "markers"):     # their capsules (collide_bridge.obstacles_of)
+        import collide_bridge as kb
+        return np.min([kb.COLLIDE.seg_seg(P, Q, np.asarray(k["a_cm"], float), np.asarray(k["b_cm"], float)) - k["radius_cm"]
+                       for k in ob["capsules"]], axis=0)
     c = np.asarray(ob["center_cm"], float)
     if ob["type"] == "circle":
         return _seg_point(P, Q, c) - ob["radius_cm"]
@@ -96,6 +108,9 @@ class Scene:
         self.slop = slop
         self.arm = arm
         self.obstacles = mission["obstacles"]
+        if any(ob["type"] in ("capsule", "markers") for ob in self.obstacles):
+            import collide_bridge as kb
+            kb.obstacles_of(mission)        # notes each one's capsules in ob["capsules"]
         self.padding = mission["padding_cm"]
         self.r_obj = mission["object_radius_cm"]
 
@@ -220,9 +235,21 @@ def shortcut(scene, poses, carrying):
 
 
 class Solver:
+    """The simulator's own planner (--planner sim)."""
+    name = "sim"
+
     def __init__(self, scene, res):
         self.scene, self.res = scene, res
+        self.margin = scene.padding
         self._grids = {}
+
+    def clearance(self, enc, carrying):
+        return self.scene.clearance(enc, carrying)
+
+    def free_map(self):
+        """(encoder axes per joint, free) of the not-carrying grid."""
+        g = self.grid(False)
+        return g.axes, g.free
 
     def grid(self, carrying):
         if carrying not in self._grids:
@@ -239,27 +266,27 @@ class Solver:
         return arm.ik(goal["point_cm"], near=near)
 
     def step(self, start, goal, carrying):
-        """-> (waypoints [[e1, e2], ...], "", False) or (None, reason, collision).
+        """-> (waypoints [[e1, e2], ...], "", False, moves) or (None, reason, collision, 0).
         collision is True when an obstacle (within the safety margin) is what stops the step,
         False when the goal is out of reach or outside the joint ranges."""
         sc = self.scene
         with_obj = " (carrying the object)" if carrying else ""
         cands, why = self.goal_poses(goal, near=start)
         if not cands:
-            return None, why, False
+            return None, why, False, 0
         gaps = sc.clearance(np.array(cands), carrying)
         cands = [c for c, g in zip(cands, gaps) if g >= sc.padding]
         if not cands:
             return None, "the goal pose is inside the {:.1f} cm safety margin: {:.1f} cm from an obstacle{}".format(
-                sc.padding, float(gaps.max()), with_obj), True
+                sc.padding, float(gaps.max()), with_obj), True, 0
         gap0 = float(sc.clearance(start, carrying)[0])
         if gap0 < sc.padding:
             return None, "the start pose is inside the {:.1f} cm safety margin: {:.1f} cm from an obstacle{}".format(
-                sc.padding, gap0, with_obj), True
+                sc.padding, gap0, with_obj), True, 0
         cands.sort(key=lambda c: np.abs(np.subtract(c, start)).max())
         for c in cands:                                  # the plain straight move first
             if sc.line_ok(start, c, carrying):
-                return [list(start), c], "", False
+                return [list(start), c], "", False, 1
         grid = self.grid(carrying)
         s = grid.attach(start)
         goals = {}
@@ -268,14 +295,68 @@ class Solver:
             if ij is not None:
                 goals.setdefault(ij, k)
         if s is None or not goals:
-            return None, "start or goal is too close to an obstacle to join the {:g} deg grid: try a finer --res".format(grid.res), True
+            return None, "start or goal is too close to an obstacle to join the {:g} deg grid: try a finer --res".format(grid.res), True, 0
         cells, k = grid.search(s, goals)
         if cells is None:
-            return None, "no route around the obstacles{}: start and goal are cut off from each other within the joint ranges".format(with_obj), True
+            return None, "no route around the obstacles{}: start and goal are cut off from each other within the joint ranges".format(with_obj), True, 0
         route = shortcut(sc, [list(start)] + [grid.pose(ij) for ij in cells] + [cands[k]], carrying)
         if route is None:
-            return None, "the grid route clips an obstacle between cells: try a finer --res", True
-        return route, "", False
+            return None, "the grid route clips an obstacle between cells: try a finer --res", True, 0
+        return route, "", False, len(route) - 1
+
+
+class CollideSolver:
+    """knowthyself/collide.py, the planner the robot runs (--planner collide)."""
+    name = "collide"
+
+    def __init__(self, arm, mission, res=2.0):
+        import collide_bridge as kb
+        self.kb, self.arm, self.res = kb, arm, res
+        self.body = kb.body_of(arm, mission)
+        self.chain = self.body.chain
+        self.obstacles = kb.obstacles_of(mission)
+        self.margin = mission["padding_cm"]
+
+    def clearance(self, enc, carrying):
+        Q = self.chain.q_from_enc(np.atleast_2d(np.asarray(enc, float)))
+        return self.body.clearance(Q, self.obstacles, carrying)
+
+    def free_map(self):
+        axes, free = self.kb.free_map(self.body, self.obstacles, self.margin, False, self.res)
+        enc = [(ax - o) / (sl * DEG) for ax, o, sl in zip(axes, self.chain.offset, self.chain.slope)]
+        return enc, free
+
+    def step(self, start, goal, carrying):
+        """-> (waypoints in encoder deg, "", False, planned moves) or (None, reason, collision, 0)."""
+        kb, ch = self.kb, self.chain
+        with_obj = " (carrying the object)" if carrying else ""
+        pose, why = joint_goal(self.arm, goal)
+        if why:
+            return None, why, False, 0
+        q0 = ch.q_from_enc(start)
+        if pose is not None:
+            path, why = kb.plan(self.body, self.obstacles, q0, self.margin, carrying,
+                                q_goal=ch.q_from_enc(pose), res_deg=self.res)
+        else:
+            path, why = kb.plan(self.body, self.obstacles, q0, self.margin, carrying,
+                                point=goal["point_cm"], res_deg=self.res)
+        if path is None:
+            if why.startswith("out of reach"):
+                cands, why2 = self.arm.ik(goal["point_cm"])
+                if not cands:
+                    return None, why2, False, 0
+                lo, hi = kb.COLLIDE.bounds(ch)
+                ends = np.sort(np.stack([ch.enc_from_q(lo), ch.enc_from_q(hi)]), axis=0)
+                keep = ", ".join("{} {:.0f}..{:.0f}".format(p, a, b) for p, a, b in zip(ch.joints, *ends))
+                return None, "out of reach inside the joint ranges less half the slop at each end ({})".format(keep), False, 0
+            return None, why + with_obj, True, 0
+        route = [list(map(float, ch.enc_from_q(q))) for q in kb.refine(self.body, self.obstacles, path, carrying)]
+        # the planner starts from the start clipped into its ranges: the robot starts where it is
+        if np.abs(np.subtract(route[0], start)).max() > 0.05:
+            route.insert(0, list(start))
+        else:
+            route[0] = list(start)
+        return route, "", False, len(path) - 1
 
 
 # ----------------------------------------------------------------------------------------
@@ -318,17 +399,22 @@ def slop_margin(arm):
     return out[0], out[-1]
 
 
-def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05, slop=True):
+def make_solver(arm, mission, planner="collide", res=None, slop=True):
+    if planner == "collide":
+        return CollideSolver(arm, mission, res or 2.0)
+    return Solver(Scene(arm, mission, slop), res or 1.0)
+
+
+def solve(arm, mission, res=None, gripper_s=GRIPPER_S, dt=0.05, slop=True, planner="collide"):
     """-> (result, solver). result: status ok / refused, reason, collision, steps, duration_s."""
-    scene = Scene(arm, mission, slop)
-    solver = Solver(scene, res)
+    solver = make_solver(arm, mission, planner, res, slop)
     dps = mission["dps"]
     pose, why = resolve_start(arm, mission)
     steps, t, status = [], 0.0, "ok"
     if pose is None:
         return {"status": "refused", "reason": why, "collision": False, "steps": [], "duration_s": 0.0}, solver
     for st in mission["steps"]:
-        route, why, hit = solver.step(pose, st["goal"], st["carrying"])
+        route, why, hit, moves = solver.step(pose, st["goal"], st["carrying"])
         rec = {"name": st["name"], "goal": st["goal"], "action": st["action"], "carrying": st["carrying"]}
         if route is None:
             rec.update(status="refused", reason=why, collision=hit)
@@ -343,7 +429,7 @@ def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05, slop=True):
             t += dur
             wps.append([t] + list(b))
         samp = np.vstack(samples) if samples else np.atleast_2d(route[0])
-        gap = float(scene.clearance(samp, st["carrying"]).min())
+        gap = float(solver.clearance(samp, st["carrying"]).min())
         grab = arm.points(samp)["grab"]
         spots = {}
         for s in arm.stalls_hit(samp):
@@ -351,8 +437,8 @@ def solve(arm, mission, res=1.0, gripper_s=GRIPPER_S, dt=0.05, slop=True):
             spots[key] = spots.get(key, 0) + 1
         warnings = ["passes where the real arm stalled: motor {} stopped at ({}) ({} time{})".format(
             port, arm.pose_str(stop), n, "" if n == 1 else "s") for (port, stop), n in spots.items()]
-        rec.update(status="ok", reason="", collision=gap < scene.padding,   # re-check of the sampled motion
-                   warnings=warnings, waypoints=_round(wps), moves=len(route) - 1,
+        rec.update(status="ok", reason="", collision=gap < solver.margin - 0.05,   # re-check of the sampled motion
+                   warnings=warnings, waypoints=_round(wps), moves=moves, steps=len(route) - 1,
                    min_clearance_cm=None if math.isinf(gap) else round(gap, 2),
                    grab_end_cm=_round(grab[-1].tolist()), grab_path_cm=_round(grab[::max(1, len(grab) // 60)].tolist()))
         if "point_cm" in st["goal"]:
@@ -378,8 +464,11 @@ def report(result, arm):
         if s["status"] == "ok":
             gap = "no obstacles" if s["min_clearance_cm"] is None else "closest {:.1f} cm".format(s["min_clearance_cm"])
             end = s["waypoints"][-1]
-            lines.append("GO       {:<10} {} move{} to ({}) by t={:.1f} s, {}{}".format(
-                s["name"], s["moves"], "" if s["moves"] == 1 else "s", arm.pose_str(end[1:]), end[0], gap,
+            n_steps = s.get("steps", s["moves"])
+            lines.append("GO       {:<10} {} move{}{} to ({}) by t={:.1f} s, {}{}".format(
+                s["name"], s["moves"], "" if s["moves"] == 1 else "s",
+                " (run in {} steps: collide.steps)".format(n_steps) if n_steps > s["moves"] else "",
+                arm.pose_str(end[1:]), end[0], gap,
                 ", then " + s["action"] if s["action"] else ""))
             lines += ["  CAUTION {}".format(w) for w in s.get("warnings", [])]
         else:
@@ -394,46 +483,78 @@ def report(result, arm):
 # ----------------------------------------------------------------------------------------
 # Picture
 # ----------------------------------------------------------------------------------------
-def plot(arm, mission, result, solver, path=None, show=False):
+def obstacle_outlines(ob, pad=0.0):
+    """Table outlines (closed point lists) of an obstacle, grown by pad cm."""
+    c = np.asarray(ob["center_cm"], float)
+    if ob["type"] == "circle":
+        t = np.linspace(0, 2 * math.pi, 49)
+        return [c + (ob["radius_cm"] + pad) * np.c_[np.cos(t), np.sin(t)]]
+    if ob["type"] == "box":
+        yaw = math.radians(ob["yaw_deg"])
+        R = np.array([[math.cos(yaw), -math.sin(yaw)], [math.sin(yaw), math.cos(yaw)]])
+        hx, hy = (0.5 * v + pad for v in ob["size_cm"])
+        return [c + np.array([[hx, hy], [-hx, hy], [-hx, -hy], [hx, -hy], [hx, hy]]) @ R.T]
+    import collide_bridge as kb
+    caps = ob.get("capsules") or [{"a_cm": a.a, "b_cm": a.b, "radius_cm": a.r} for a in kb.capsules_of(ob)]
+    return [kb.capsule_outline(k["a_cm"], k["b_cm"], k["radius_cm"] + pad) for k in caps]
+
+
+def plot(arm, mission, result, solver, path=None, show=False, reach=True):
     import matplotlib
     if not show:
         matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib.patches import Circle, Polygon
+    from matplotlib.colors import ListedColormap
+    from matplotlib.patches import Polygon
 
     fig, (cs, tb) = plt.subplots(1, 2, figsize=(13, 6))
     colours = plt.rcParams["axes.prop_cycle"].by_key()["color"]
 
     if arm.n == 2:      # the whole joint space fits in a picture
-        grid = solver.grid(False)
-        (lo1, hi1), (lo2, hi2) = arm.ranges
-        cs.imshow(~grid.free.T, origin="lower", extent=[lo1, hi1, lo2, hi2], cmap="Greys", vmin=0, vmax=2.5, aspect="auto")
-        cs.set(xlabel="{} (encoder deg)".format(arm.label(0)), ylabel="{} (encoder deg)".format(arm.label(1)),
-               title="joint space: grey = closer than {:.1f} cm (not carrying)".format(mission["padding_cm"]))
+        axes, free = solver.free_map()
+        cs.set_facecolor("#f6d6d6")       # outside the grid: the ends of the ranges the planner keeps off
+        cs.pcolormesh(axes[0], axes[1], (~free).T.astype(float), cmap="Greys", vmin=0, vmax=2.5, shading="nearest")
+        cs.set(xlim=arm.ranges[0], ylim=arm.ranges[1],
+               xlabel="{} (encoder deg)".format(arm.label(0)), ylabel="{} (encoder deg)".format(arm.label(1)),
+               title="joint space: grey = closer than {:.1f} cm (not carrying){}".format(
+                   mission["padding_cm"], "\npink: the ends of the ranges kept off (half the slop)" if solver.name == "collide" else ""))
     else:               # more joints: each joint over time
         cs.set(xlabel="time (s)", ylabel="encoder deg", title="joints over time ({} joints)".format(arm.n))
 
     tb.set_aspect("equal")
-    tb.invert_yaxis()   # as the camera sees it
-    title = "table: {}".format(mission["name"])
-    if solver.scene.slop and arm.slop_deg:
+    title = "table: {}  (planner: {})".format(mission["name"], solver.name)
+    if solver.name == "sim" and solver.scene.slop and arm.slop_deg:
         title += "\n(arm drawn where the encoders say; planned with its outline widened up to {:.0f} cm for slop)".format(
             slop_margin(arm)[1])
     tb.set(xlabel="table x (cm)", ylabel="table y (cm)", title=title)
+
+    if reach and solver.name == "collide":     # knowthyself/reachmap.py: where the object can go
+        import collide_bridge as kb
+        start = result["steps"][0]["waypoints"][0][1:] if result["steps"] and result["steps"][0].get("waypoints") \
+            else [0.0] * arm.n
+        reg = kb.region(arm, solver.obstacles, solver.chain.q_from_enc(start), solver.body, solver.margin, cell_cm=0.5)
+        reachm = reg.masks["reach"]
+        clear = reg.masks.get("clear", reachm)
+        img = np.zeros(reachm.shape, int)
+        img[reachm] = 1
+        img[clear] = 2
+        ext = [reg.lo_cm[0] - reg.cell / 2, reg.lo_cm[0] + (reachm.shape[1] - 0.5) * reg.cell,
+               reg.lo_cm[1] - reg.cell / 2, reg.lo_cm[1] + (reachm.shape[0] - 0.5) * reg.cell]
+        tb.imshow(np.ma.masked_equal(img, 0), origin="lower", extent=[ext[0], ext[1], ext[2], ext[3]],
+                  cmap=ListedColormap(["#ffb000", "#3cc83c"]), vmin=1, vmax=2, alpha=0.25, interpolation="nearest")
+        tb.plot([], [], "s", color="#3cc83c", alpha=0.5, label="reach, clear from the start")
+        if "clear" in reg.masks:
+            tb.plot([], [], "s", color="#ffb000", alpha=0.5, label="reach, not clear")
+
     pad = mission["padding_cm"]
     for ob in mission["obstacles"]:
-        c = np.asarray(ob["center_cm"])
-        if ob["type"] == "circle":
-            tb.add_patch(Circle(c, ob["radius_cm"], color="0.4"))
-            tb.add_patch(Circle(c, ob["radius_cm"] + pad, fill=False, ls="--", color="0.4"))
-        else:
-            yaw = math.radians(ob["yaw_deg"])
-            R = np.array([[math.cos(yaw), -math.sin(yaw)], [math.sin(yaw), math.cos(yaw)]])
-            hx, hy = (0.5 * s for s in ob["size_cm"])
-            corners = np.array([[hx, hy], [-hx, hy], [-hx, -hy], [hx, -hy]])
-            tb.add_patch(Polygon(c + corners @ R.T, color="0.4"))
-            tb.add_patch(Polygon(c + (corners + np.sign(corners) * pad) @ R.T, fill=False, ls="--", color="0.4"))
-        tb.annotate(ob["name"], c, ha="center", va="center", color="w", fontsize=8)
+        for out in obstacle_outlines(ob):
+            tb.add_patch(Polygon(out, closed=True, color="0.4"))
+        for out in obstacle_outlines(ob, pad):
+            tb.add_patch(Polygon(out, closed=True, fill=False, ls="--", color="0.4"))
+        for m in ob.get("markers", []):
+            tb.plot(*m["xy_cm"], "w+", ms=6)
+        tb.annotate(ob["name"], ob["center_cm"], ha="center", va="center", color="w", fontsize=8)
     tb.plot(*arm.base, "ks")
 
     for k, s in enumerate(result["steps"]):
@@ -447,16 +568,19 @@ def plot(arm, mission, result, solver, path=None, show=False):
         if arm.n == 2:
             cs.plot(w[:, 1], w[:, 2], "-o", color=col, ms=3, label=s["name"])
         else:
-            for k in range(arm.n):
-                cs.plot(w[:, 0], w[:, k + 1], ["-o", "-s", "-^", "-v", "-d"][k % 5], color=col, ms=3,
-                        label="{}: motor {}".format(s["name"], arm.joints[k]))
-        for e in w[:, 1:]:
+            for j in range(arm.n):
+                cs.plot(w[:, 0], w[:, j + 1], ["-o", "-s", "-^", "-v", "-d"][j % 5], color=col, ms=3,
+                        label="{}: motor {}".format(s["name"], arm.joints[j]))
+        for e in w[::max(1, len(w) // 12), 1:].tolist() + [w[-1, 1:].tolist()]:   # at most ~12 poses a step
             xy = arm.skeleton(e)
             tb.plot(xy[:, 0], xy[:, 1], "-", color=col, alpha=0.35, lw=3)
         g = np.array(s["grab_path_cm"])
         tb.plot(g[:, 0], g[:, 1], "-", color=col, label=s["name"] + (" (carrying)" if s["carrying"] else ""))
+    tb.autoscale_view()
+    if not tb.yaxis_inverted():
+        tb.invert_yaxis()   # as the camera sees it
     cs.legend(loc="best", fontsize=8)
-    tb.legend(loc="best", fontsize=8)
+    tb.legend(loc="best", fontsize=7)
     fig.tight_layout()
     if path:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -471,14 +595,17 @@ def main():
     ap.add_argument("mission")
     ap.add_argument("--obstacles", action="append", default=[], help="extra obstacle file (repeatable)")
     ut.add_arm_args(ap)
-    ap.add_argument("--res", type=float, default=1.0,
-                    help="joint-space grid step, deg (default 1; coarser automatically with more joints)")
+    ap.add_argument("--planner", choices=("collide", "sim"), default="collide",
+                    help="collide: knowthyself/collide.py, what the robot runs (default); sim: the simulator's own")
+    ap.add_argument("--res", type=float,
+                    help="joint-space grid step, deg (default 2 for collide, 1 for sim; coarser automatically with more joints)")
     ap.add_argument("--dps", type=float, help="joint speed, deg/s (default: the mission's)")
     ap.add_argument("--gripper-s", type=float, default=GRIPPER_S, help="time allowed per open / close")
     ap.add_argument("--no-slop", action="store_true",
-                    help="plan as if the links were exactly where the encoders say (ignore the measured slop)")
+                    help="(--planner sim) plan as if the links were exactly where the encoders say")
     ap.add_argument("-o", "--output", help="solution file (default simulator/solutions/solution_<time>.json)")
     ap.add_argument("--plot", help="save a picture of the solution (PNG)")
+    ap.add_argument("--no-reach", action="store_true", help="leave the reach map out of the picture")
     ap.add_argument("--show", action="store_true", help="open the picture in a window")
     args = ap.parse_args()
 
@@ -491,15 +618,23 @@ def main():
         mission["dps"] = args.dps
     print(arm.describe())
     print(mt.describe(mission))
-    if arm.slop_deg and not args.no_slop:
+    result, solver = solve(arm, mission, args.res, args.gripper_s, slop=not args.no_slop, planner=args.planner)
+    if solver.name == "collide":
+        b = solver.body
+        print("planner   knowthyself/collide.py: links {:.1f} cm either side, jaws {:.1f} cm past the grab point, "
+              "object r {:.1f} cm, {:.1f} cm clear; joint ranges less half the slop ({})".format(
+                  b.link_r, b.jaw_cm, b.object_r, solver.margin,
+                  " / ".join("{:.1f}".format(v / 2) for v in (arm.slop_deg or [0.0] * arm.n)) + " deg"))
+        for o in solver.obstacles:
+            if o.ids:
+                print("          {}".format(o))
+    elif arm.slop_deg and not args.no_slop:
         m1, m2 = slop_margin(arm)
-        print("slop      outline widened by {:.1f} cm (first link) .. {:.1f} cm (last link, stretched out), "
-              "on top of the {:.1f} cm padding".format(m1, m2, mission["padding_cm"]))
+        print("planner   simulator's own; slop: outline widened by {:.1f} cm (first link) .. {:.1f} cm (last link, "
+              "stretched out), on top of the {:.1f} cm padding".format(m1, m2, mission["padding_cm"]))
     elif arm.slop_deg:
-        print("slop      IGNORED (--no-slop): plans assume the links are where the encoders say")
+        print("planner   simulator's own; slop IGNORED (--no-slop): plans assume the links are where the encoders say")
     print()
-
-    result, solver = solve(arm, mission, args.res, args.gripper_s, slop=not args.no_slop)
     print(report(result, arm))
 
     stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -507,15 +642,19 @@ def main():
            "status": result["status"], "reason": result["reason"], "collision": result["collision"],
            "duration_s": result["duration_s"],
            "mission": mission, "arm": arm.as_dict(), "joint_names": arm.names,
-           "dps": mission["dps"], "gripper_s": args.gripper_s, "resolution_deg": args.res,
-           "slop_used": bool(arm.slop_deg) and not args.no_slop,
+           "dps": mission["dps"], "gripper_s": args.gripper_s, "resolution_deg": solver.res,
+           "planner": solver.name,
+           "slop_used": bool(arm.slop_deg) and (solver.name == "collide" or not args.no_slop),
            "steps": result["steps"]}
+    if solver.name == "collide":
+        sol["body"] = {"link_radius_cm": solver.body.link_r, "jaw_cm": solver.body.jaw_cm,
+                       "object_radius_cm": solver.body.object_r}
     out = Path(args.output) if args.output else SOLUTIONS / "solution_{}.json".format(stamp)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(sol, indent=1))
     print("wrote", out)
     if args.plot or args.show:
-        plot(arm, mission, result, solver, args.plot, args.show)
+        plot(arm, mission, result, solver, args.plot, args.show, reach=not args.no_reach)
     sys.exit(0 if result["status"] == "ok" else 2)
 
 

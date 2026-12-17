@@ -10,9 +10,12 @@ Works for any arm: however many joints, on whichever motors (URDF_translator.py)
 What it shows (http://localhost:6080, the container's desktop):
   1. joints found   each motor was turned a little; the markers it turned tell which joint
                     it drives (the first joint turns every link) -- from the discovery
-                    record of the run that learned the arm (lab/chain_pick_place.py)
+                    record of the run that learned the arm (lab/chain_pick_place.py).
+                    The arm appears link by link: motor of joint 1 -> link 1 shown, joint 2
+                    -> links 1-2, ..., the last joint -> the whole arm
   2. each motor     the other joints locked at home, this one swept home -> low end -> high
-                    end -> home: the area its grab point covers (blue), the ends in motor
+                    end -> home, the arm drawn up to this joint's link (joint k: links 1..k):
+                    the area the end of that link covers (blue), the ends in motor
                     degrees, and (orange) a range measured by sweeping to the hard stops in
                     another run when the logs have one. Every run zeroes the encoders
                     wherever the arm was put by hand, so those numbers line up only if the
@@ -20,7 +23,8 @@ What it shows (http://localhost:6080, the container's desktop):
   3. learning       the poses the arm visited while learning its shape: each link marker
                     where the camera saw it (green) and where the learned arm puts it (red)
   4. reach map      every spot on the table the grab point can reach with all joints inside
-                    their ranges (green tiles, 1 cm; --reach-cell), the arm at home
+                    their ranges (green tiles, 1 cm; --reach-cell), the arm at home: the
+                    map knowthyself/reachmap.py draws in the camera window
 The arm file gives the result; only the logs (data/) say how it got there
 (URDF_translator.find_calibration). --range PORT LO HI shows a joint with another range.
 """
@@ -69,19 +73,34 @@ def gripper_port():
     return ut.gripper_port()
 
 
-def arm_line(view, arm, enc, colour, width=0.5):
-    return view.line(arm.skeleton(enc)[:-1], colour, width, h=2.0)
+def link_end(arm, enc, shown=None):
+    """(N, 2): the end of the last link shown (link `shown`; None or n = the grab point)."""
+    f = arm.frames(np.atleast_2d(np.asarray(enc, float)))
+    return f["grab"] if shown is None or shown >= arm.n else f["pivots"][:, shown]
 
 
-def sweep_fan(view, arm, k, lo, hi, home, colour):
-    """Area the grab point covers while joint k turns lo..hi (others at `home`)."""
+def arm_line(view, arm, enc, colour, width=0.5, shown=None):
+    if shown is None or shown >= arm.n:
+        return view.line(arm.skeleton(enc)[:-1], colour, width, h=2.0)
+    f = arm.frames([enc])
+    return view.line(f["pivots"][0, :shown + 1], colour, width, h=2.0)
+
+
+def show_links(view, arm, k):
+    """Draw only links 1 .. k in RViz (None: all of them)."""
+    view.urdf = ut.to_urdf(arm, show_links=k)
+
+
+def sweep_fan(view, arm, k, lo, hi, home, colour, shown=None):
+    """Area the end of the arm shown (default: the grab point) covers while joint k turns
+    lo..hi (others at `home`)."""
     es = []
     for v in np.linspace(lo, hi, 41):
         e = list(home)
         e[k] = float(v)
         es.append(e)
     f = arm.frames(np.array(es))
-    pivot, grabs = f["pivots"][0, k], f["grab"]
+    pivot, grabs = f["pivots"][0, k], link_end(arm, es, shown)
     pts = []
     for g0, g1 in zip(grabs[:-1], grabs[1:]):
         a, b, c = ([q[0], q[1], view.up(0.3)] for q in (pivot, g0, g1))
@@ -89,30 +108,31 @@ def sweep_fan(view, arm, k, lo, hi, home, colour):
     return {"type": "triangles", "points_cm": pts, "color": colour}, grabs
 
 
-def joint_scene(view, arm, k, lo, hi, measured, home):
-    """Markers that stay up while joint k is shown: fans, end poses, labels."""
+def joint_scene(view, arm, k, lo, hi, measured, home, shown=None):
+    """Markers that stay up while joint k is shown: fans, end poses, labels. shown: the
+    links drawn (the fan and end poses follow the last of them)."""
     mk = []
-    fan, grabs = sweep_fan(view, arm, k, lo, hi, home, ls.faded(ls.BLUE, 0.25))
+    fan, grabs = sweep_fan(view, arm, k, lo, hi, home, ls.faded(ls.BLUE, 0.25), shown)
     mk.append(fan)
     if measured:
         mlo, mhi = measured
-        _, mg = sweep_fan(view, arm, k, mlo, mhi, home, ls.ORANGE)
+        _, mg = sweep_fan(view, arm, k, mlo, mhi, home, ls.ORANGE, shown)
         mk.append(view.line(mg, ls.ORANGE, 0.8, h=0.8))
         mk.append(view.label(mg[-1] + [0, 3], "other run {:+.0f}".format(mhi), ls.ORANGE, 1.6))
         mk.append(view.label(mg[0] + [0, 3], "other run {:+.0f}".format(mlo), ls.ORANGE, 1.6))
     for v, g in ((lo, grabs[0]), (hi, grabs[-1])):
         e = list(home)
         e[k] = v
-        mk.append(arm_line(view, arm, e, ls.faded(ls.WHITE, 0.35)))
+        mk.append(arm_line(view, arm, e, ls.faded(ls.WHITE, 0.35), shown=shown))
         mk.append(view.label(g - [0, 3], "{:+.0f}".format(v), ls.CYAN, 2.2))
     return mk
 
 
-def marker_labels(view, arm, enc, colour=ls.WHITE):
-    """'marker 30: link 1 (motor B)' next to each link marker."""
+def marker_labels(view, arm, enc, colour=ls.WHITE, shown=None):
+    """'marker 30: link 1 (motor B)' next to each link marker (of links 1 .. shown)."""
     f = arm.frames([enc])
     return [view.label(f["markers"][0, k] + [0, -4], "marker {}: link {} (motor {})".format(m, k + 1, p), colour, 1.6, h=14)
-            for k, (m, p) in enumerate(zip(arm.markers, arm.joints))]
+            for k, (m, p) in enumerate(zip(arm.markers, arm.joints)) if shown is None or k < shown]
 
 
 def stage_discover(view, play, arm, cal, home, grip):
@@ -122,11 +142,15 @@ def stage_discover(view, play, arm, cal, home, grip):
         arm.n, ", ".join("joint {} = motor {}".format(k + 1, p) for k, p in enumerate(arm.joints)),
         "; gripper motor {} ignored".format(grip) if grip else "")
     print(base)
-    labels = marker_labels(view, arm, home)
     if not tb:
-        play.hold(home, base + "\n(no discovery record in the logs: from the arm file)", labels, 3)
+        play.hold(home, base + "\n(no discovery record in the logs: from the arm file)", marker_labels(view, arm, home), 3)
         return
-    for p in sorted(tb, key=lambda p: -sum(tb[p].values())):
+    found = 0                       # links shown so far: one more for each motor that is a joint
+    show_links(view, arm, 0)
+    # the joint motors base first (each one finds the next link), then any that is not a joint
+    order = [p for p in arm.joints if p in tb] + sorted((p for p in tb if p not in arm.joints),
+                                                         key=lambda p: -sum(tb[p].values()))
+    for p in order:
         turned = ", ".join("marker {} by {:.0f} deg".format(m, d) for m, d in sorted(tb[p].items(), key=lambda x: -x[1]))
         if p in arm.joints:
             k = arm.joints.index(p)
@@ -135,7 +159,11 @@ def stage_discover(view, play, arm, cal, home, grip):
             why = "turns no link -> not a joint"
         text = "{}\nmotor {} turned {}: {}".format(base, p, turned or "nothing", why)
         print("   motor {}: {} -> {}".format(p, turned or "nothing", why))
-        mk = list(labels)
+        if p in arm.joints:
+            found = min(found + 1, arm.n)
+            show_links(view, arm, found)
+            text += "\n{} of {} link(s) found".format(found, arm.n)
+        mk = marker_labels(view, arm, home, shown=found)
         if p in arm.joints:
             mk.append(view.dots([arm.frames([home])["pivots"][0, arm.joints.index(p)]], ls.CYAN, 2.5, h=14))
         play.hold(home, text, mk, 2.5)
@@ -145,16 +173,22 @@ def stage_discover(view, play, arm, cal, home, grip):
         print("   note: {}".format(disc["note"]))
 
 
-def reach_markers(view, arm, cell_cm=1.0):
-    """The reach map as markers + a one-line summary."""
-    cells, _ = arm.reach_cells(cell_cm)
-    if not len(cells):
+def reach_markers(view, arm, cell_cm=1.0, obstacles=(), q_now=None, body=None, margin=1.5):
+    """knowthyself/reachmap.py's map of where the object can go, as markers + a one-line
+    summary: green = in reach (with obstacles: and clear of them from q_now), amber = in
+    reach but not clear of the obstacles from there."""
+    import collide_bridge as kb
+    reg = kb.region(arm, obstacles, q_now, body, margin, cell_cm)
+    cells = kb.region_cells(reg)
+    if not len(cells["clear"]) and not len(cells["blocked"]):
         return [], "reach map: nowhere (no joint range?)"
-    lo, hi = cells.min(0) - cell_cm / 2, cells.max(0) + cell_cm / 2
-    summary = "reach map: {:.0f} cm2 the grab point can reach, x {:.0f}..{:.0f}, y {:.0f}..{:.0f} cm ({})".format(
-        len(cells) * cell_cm ** 2, lo[0], hi[0], lo[1], hi[1],
-        ", ".join("{} {:.0f}..{:.0f}".format(p, *r) for p, r in zip(arm.joints, arm.ranges)))
-    return [view.cells(cells, cell_cm, ls.faded(ls.GREEN, 0.45))], summary
+    mk = [view.cells(cells["clear"], cell_cm, ls.faded(ls.GREEN, 0.45))] if len(cells["clear"]) else []
+    if len(cells["blocked"]):
+        mk.append(view.cells(cells["blocked"], cell_cm, ls.faded(ls.ORANGE, 0.75)))
+    allc = np.vstack([c for c in cells.values() if len(c)])
+    lo, hi = allc.min(0) - cell_cm / 2, allc.max(0) + cell_cm / 2
+    return mk, "reach map: {}, x {:.0f}..{:.0f}, y {:.0f}..{:.0f} cm".format(
+        kb.region_summary(reg, arm), lo[0], hi[0], lo[1], hi[1])
 
 
 def stage_reach(view, play, arm, home, cell_cm=1.0, seconds=6.0):
@@ -231,6 +265,7 @@ def main():
     play = Player(view, arm, args.speed)
     try:
         while True:
+            show_links(view, arm, None)
             if "1" in args.stages:
                 stage_discover(view, play, arm, cal, home, arm.gripper)
             for k, p in enumerate(arm.joints):
@@ -246,18 +281,22 @@ def main():
                 text = "2) Motor {} = joint {} of {}, other joints locked: range {:+.0f} .. {:+.0f} motor deg{}{}".format(
                     p, k + 1, arm.n, lo, hi, " (example)" if p in override else "", mtext)
                 print(text)
-                fixed = joint_scene(view, arm, k, lo, hi, measured, home)
+                shown = k + 1                       # links 1 .. k+1: as far as this motor's test goes
+                show_links(view, arm, None if shown >= arm.n else shown)
+                text += "\nshowing link{} 1{}".format("s" if shown > 1 else "", " .. {}".format(shown) if shown > 1 else "")
+                fixed = joint_scene(view, arm, k, lo, hi, measured, home, shown) + marker_labels(view, arm, home, shown=shown)
                 route = []
                 for v in (lo, hi, 0.0):
                     e = list(home)
                     e[k] = v
                     route.append(e)
 
-                def markers_at(e, done, fixed=fixed):
-                    return fixed + [view.line(arm.grab(np.array(done)), ls.YELLOW, 0.5, h=2.5)]
+                def markers_at(e, done, fixed=fixed, shown=shown):
+                    return fixed + [view.line(link_end(arm, done, shown), ls.YELLOW, 0.5, h=2.5)]
                 play.hold(home, text, fixed, 1.5)
                 play.move([home] + route, args.dps, text, markers_at)
                 play.hold(home, text, fixed, 1.0)
+            show_links(view, arm, None)            # learning on: the whole arm
             if cal["learn"] and not args.no_learn and "3" in args.stages:
                 stage_learn(view, play, arm, cal, home, args.dps)
             end_mk = []
