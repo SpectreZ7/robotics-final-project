@@ -62,8 +62,14 @@ def ports_arg(cmd):
 
 
 def stop_all(action="brake"):
-    for m in motors.values():
-        m.stop(stop_action=action)
+    # each motor on its own: one that has come unplugged must not leave the rest powered
+    # (Dec 17: the gripper's cable came loose, the coast failed on A, and B and C stayed
+    # holding after the laptop disconnected -- the arm could not be moved by hand)
+    for name, m in list(motors.items()):
+        try:
+            m.stop(stop_action=action)
+        except Exception as e:
+            print("could not {} motor {}: {}".format(action, name, e))
 
 
 MIN_DPS = 5  # below this EV3 speed regulation gets jerky

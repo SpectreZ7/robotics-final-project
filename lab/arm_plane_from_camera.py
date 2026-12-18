@@ -32,8 +32,11 @@ from knowthyself import vision  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--camera-cm", nargs=3, type=float, metavar=("X", "Y", "HEIGHT"),
-                    help="measured lens position instead of the estimate")
+    # Dec 17 (raised to see the whole table), measured: 85 cm up, 15 cm out past the middle
+    # of the 2-3 edge (37.5, 58.5). (Before that, the same day: 69 up, 13 out.)
+    # --camera-cm none: use the estimate instead.
+    ap.add_argument("--camera-cm", nargs="+", default=["37.5", "73.5", "85.0"], metavar="X Y HEIGHT",
+                    help="measured lens position (default: Dec 17's 37.5 73.5 85.0); 'none' = the estimate")
     ap.add_argument("--width", type=int, default=1280)
     ap.add_argument("--height", type=int, default=720)
     args = ap.parse_args()
@@ -44,8 +47,10 @@ def main():
     f, cam = vision.camera_from_homography(H, args.width, args.height)
     print("From the table calibration: focal length {:.0f} px; camera lens {:.1f} cm above the table,\n"
           "  over the point ({:.1f}, {:.1f}) cm (x from marker 0 towards 1, y from 0 towards 2).".format(f, cam[2], *cam[:2]))
-    if args.camera_cm:
-        cam = np.array(args.camera_cm)
+    if args.camera_cm and args.camera_cm[0].lower() != "none":
+        if len(args.camera_cm) != 3:
+            raise SystemExit("--camera-cm wants X Y HEIGHT")
+        cam = np.array([float(v) for v in args.camera_cm])
         print("Using your measurement instead: ({:.1f}, {:.1f}) cm, {:.1f} cm up.".format(*cam))
     h = float(ws.get("arm_plane_cm", 5.1))
     corners = vision.corners_cm(ws)
