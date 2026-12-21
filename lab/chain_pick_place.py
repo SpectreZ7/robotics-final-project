@@ -23,7 +23,8 @@ Steps:
                 how far each marker turned -> number of joints, their order, marker per link
   3. ranges     each joint, slowly, each way until it really stops (pushes again after a
                 stick-slip stall)
-  4. learn      each joint alone through its range; pivots, gearing, offsets, slop; the
+  4. learn      each joint alone through its range; pivots, gearing, offsets, slop (the
+                link followed through its dead band pose by pose, from its own sweep); the
                 joint order is checked again here and corrected if discovery got it wrong
   5. teach      (once; --reteach) set the object between the OPEN jaws, Enter
   6. fetch      object (marker 31) -> destination (marker 12), corrected by the camera; a
@@ -32,12 +33,16 @@ Steps:
 Obstacles: any other marker on the table is on top of an obstacle (--obstacle-height 12,
 footprint --obstacle-length 16.5 x --obstacle-depth 3 cm; markers within one length of each
 other are one obstacle). The arm plans round it in joint space with its whole learned body
-(links --link-radius 3.5 cm either side of the line through its joints, jaws --jaw-cm 3 past
-the grab point, the carried object --object-radius 3.5), --margin 1.5 cm clear, and
+(links --link-radius 4.3 cm either side of the line through its joints, jaws --jaw-cm 3 past
+the grab point, the gripper --gripper-width 8.3 cm across its jaws, the carried object
+--object-radius 2.75), --margin 1.5 cm clear, and
 refuses if there is no way. --no-avoid: ignore obstacles.
 The camera window is live all the time. At "6)" it shows where the object can go for the
 arm just learned (green; amber: in reach but not clear of the obstacle from where the arm
-is), saved in data/reach_<arm>_<time>_camera.png / _top.png; s in the window saves it.
+is -- or, with the destination marker in view, not on from there to the destination
+carrying the object), saved in data/reach_<arm>_<time>_camera.png / _top.png; s in the
+window saves it; m at the prompt looks again and redraws it (after moving the box or the
+destination). Obstacle changes go in the run's record (obstacle_log).
 lab/reach_map.py shows the same for every arm learned so far, side by side.
 Ctrl-C brakes everything. Results: data/chain_pick_place_<time>.json.
 """
@@ -70,6 +75,9 @@ APPROACH_CM = 6.0
 GOOD_CM = 1.0
 HELD_CM = 6.0
 CORRECTIONS = 4
+MORE_CORRECTIONS = 4   # after CORRECTIONS, up to this many more while each still gets it 0.3 cm nearer
+GRIP_CM = 1.5          # at the object: corrections go on (up to all of the MORE) until this near
+HOLD_NOISE_CM = 1.5    # the bottle's top marker and the grab point disagree by this much anyway
 LEARN_POSES = 5        # per joint: up through the range at these, then back down through them
 MAX_PIVOT_FIT_CM = 1.0
 BODY_CHANGED_CM = 1.5   # --reuse: markers further than this from the saved body -> learn again
@@ -102,6 +110,7 @@ class PoseCamera(cpp.Camera):
         self._obstacle_px = (None, [])
         self._annot = {"extra": [], "text": "", "dots": [], "path": None}
         self._marks = (None, None, [])              # last look: marker corners, ids, covered quads
+        self._marks_at = 0.0
         self.keys = []                              # keys pressed in the window
         self.shown = None
         self._cond = threading.Condition()
@@ -112,7 +121,8 @@ class PoseCamera(cpp.Camera):
 
     # the live window --------------------------------------------------------------
     def _live(self):
-        drawn = 0.0
+        drawn = detected = 0.0
+        det = vision.make_detector(vision.load_workspace()["aruco_dict"])   # its own: not shared across threads
         while self._running:
             ok, frame = self.cap.read()
             if not ok:
@@ -124,6 +134,12 @@ class PoseCamera(cpp.Camera):
             if time.time() - drawn < 0.05:          # draw at most 20 times a second
                 continue
             drawn = time.time()
+            if drawn - detected > 0.15:
+                # the marker outlines from THIS moment's picture (from the last look they
+                # stayed where things had been: "the red square was not on the object")
+                detected = drawn
+                _, corners, ids = vision.detect(det, frame)
+                self._live_marks = (corners, ids)
             try:
                 img = self.compose(frame)
             except Exception as e:                  # never let a drawing slip stop the camera
@@ -165,14 +181,17 @@ class PoseCamera(cpp.Camera):
             np.copyto(img, blend, where=self.overlay_mask[..., None])
             for c, colour in self.overlay_lines:
                 cv2.drawContours(img, [c], -1, colour, 2)
-        corners, ids, quads = self._marks
+        corners, ids = getattr(self, "_live_marks", (None, None))
         if ids is not None and len(ids):
             cv2.aruco.drawDetectedMarkers(img, corners, ids)
-        for quad, label in quads:
+        _, _, quads = self._marks
+        for quad, label in (quads if time.time() - self._marks_at < 1.0 else []):
             cv2.polylines(img, [quad], True, (0, 165, 255), 2)
             cv2.putText(img, label, tuple(int(v) for v in quad[0, 0]), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 165, 255), 1)
         if self._obstacle_px[0] is not self.obstacles:        # projected once per change
-            self._obstacle_px = (self.obstacles, [np.array([self.planes.to_px(c, self.planes.h1) for c in ob.outline()],
+            h = 0.0     # drawn where it stands on the table, like the green map (Dec 17: drawn
+                        # round its top, 12 cm up, it sat ~8 cm off the map and confused everyone)
+            self._obstacle_px = (self.obstacles, [np.array([self.planes.to_px(c, h) for c in ob.outline()],
                                                            np.int32) for ob in self.obstacles])
         for poly in self._obstacle_px[1]:
             cv2.polylines(img, [poly], True, (0, 0, 255), 2)
@@ -209,7 +228,11 @@ class PoseCamera(cpp.Camera):
             self.overlay_lines, self.legend = [], []
             return
         shape = self._latest.shape if self._latest is not None else (720, 1280, 3)
-        img, mask, lines = reachmap.overlay(region, self.planes, size=(shape[1], shape[0]))
+        # drawn at the object's top (its marker), not the table: seen at an angle, the
+        # map on the table and the marker 11 cm up were ~8 cm apart in the picture, and the
+        # box's outline (drawn at its top) sat over green (Dec 17: "I don't understand this")
+        img, mask, lines = reachmap.overlay(region, self.planes, size=(shape[1], shape[0]),
+                                            height_cm=getattr(self, "reach_h", 0.0))
         self.overlay_mask, self.overlay_lines = mask, lines
         self.overlay = img
         self.legend = reachmap.legend(region)
@@ -267,7 +290,7 @@ class PoseCamera(cpp.Camera):
                                                     self.finder.template(mid)[0].shape[0],
                                                     self.finder.warp(mid, pose, h).astype(np.float32))
                     quads.append((quad.astype(np.int32), "{} (covered)".format(mid)))
-        self._marks = (drawn[0], drawn[1], quads)
+        self._marks, self._marks_at = (drawn[0], drawn[1], quads), time.time()
         self.last.update(out)
         return out
 
@@ -324,6 +347,11 @@ def discover_arm(brick, cam, ports, dps, wiggle, skip_ids, record=None):
                 brick.stop()
         move_enc(brick, [p], [start], dps)
         went = len(looks) > 1
+        if not went:
+            # Dec 18: the shoulder (D) jammed after a rewire; it was taken for "not a joint"
+            # and the arm learned with its shoulder limp, swinging as the others moved
+            raise rt.Stop("motor {} could not turn either way: jammed, or its cable is on the wrong "
+                          "motor. Free it (turn that joint by hand, motors limp) and run again".format(p))
         # each marker: across the widest pair of looks it was seen in (the two ends first)
         pairs = [(looks[1], looks[2])] if len(looks) == 3 else []
         pairs += [(looks[0], lk) for lk in looks[1:]]
@@ -466,9 +494,29 @@ def rezero_arm(brick, cam, model, dps):
     slop = model.info.get("slop_deg") or [20.0] * model.n
     out = [float(np.clip(1.3 * sl / abs(a) + 5, 20, 60)) for sl, a in zip(slop, model.slope)]
     move_enc(brick, model.joints, [o * s for o, s in zip(out, side)], dps)
-    move_enc(brick, model.joints, [0.0] * model.n, dps)
+    # back home one joint at a time, the last link first and the shoulder last: a joint
+    # turning shoves the link before it round inside that link's band (all at once, the
+    # sim's Dec 10-like shoulder was left 7 deg from the side it was taken to be on, and
+    # every slop take-up after that was 7 deg out -- into the wall)
+    pose = [o * s for o, s in zip(out, side)]
+    for k in reversed(range(model.n)):
+        pose[k] = 0.0
+        move_enc(brick, model.joints, pose, dps)
     time.sleep(0.4)
-    return model.rezero(cam.look_poses(), [-s for s in side])
+    return model.rezero(look_all(cam, model.markers), [-s for s in side])
+
+
+def look_all(cam, markers, tries=5, **kw):
+    """A look with every one of markers in it if one of a few has them (a hand or a cable
+    over a marker for a moment), else the last look. (One look with a marker hidden and
+    --reuse learned the whole arm again: the sim, and likely Dec 17's "reuse never works")"""
+    poses = {}
+    for i in range(tries):
+        poses = cam.look_poses(**kw)
+        if all(m in poses for m in markers):
+            break
+        time.sleep(0.3)
+    return poses
 
 
 def jog(brick, joints, ranges, name):
@@ -512,6 +560,17 @@ def jog(brick, joints, ranges, name):
 
 
 REPLANS = 2
+OVER_RANGE_DEG = 5.0  # a leg's motor target may be clipped by this much at a range end (the camera corrects)
+END_DEG = 8.0        # a stall this near a joint's range end is the end, not a block
+STALL_RETRIES = 2     # a stalled move is pushed again from rest this often before the joint counts as blocked
+
+
+def at_range_end(model, k, start, want, now):
+    """Joint k, sent from start towards want, stopped at now: is that the end of its range
+    (where the range sweep found the motor stalls, or the drive range past it), not
+    something in the way?"""
+    lo, hi = model.ranges[k]
+    return (want > start and now >= hi - END_DEG) or (want < start and now <= lo + END_DEG)
 
 
 def move_replan(brick, model, tgt, dps, replan=None):
@@ -521,15 +580,34 @@ def move_replan(brick, model, tgt, dps, replan=None):
     replan=None it just stops where it got to (the caller looks and corrects from there)."""
     for attempt in range(REPLANS + 1):
         start = encoders(brick, model.joints)
-        use = [min(max(v, lo), hi) for v, (lo, hi) in zip(tgt, model.usable_ranges())]
+        use = [min(max(v, lo), hi) for v, (lo, hi) in zip(tgt, model.drive_ranges())]
         try:
             return move_enc(brick, model.joints, use, dps)
         except rt.Stop as e:
             brick.stop()
+            # a stall is often just friction (Dec 17: the shoulder at 100% dragging the bottle
+            # on a 58 cm arm stalled once and was blocked for the rest of the run): push again
+            # from rest, twice, before believing something is in the way
+            for _ in range(STALL_RETRIES):
+                try:
+                    return move_enc(brick, model.joints, use, dps)
+                except rt.Stop as e2:
+                    brick.stop()
+                    e = e2
             now = encoders(brick, model.joints)
-            stuck = [k for k in range(model.n) if abs(use[k] - now[k]) > 2 * PROGRESS_DEG]
-            if not stuck or attempt == REPLANS:
-                raise
+            short = [k for k in range(model.n) if abs(use[k] - now[k]) > 2 * PROGRESS_DEG]
+            # stalled at the end of its range: that IS the end (where the range sweep found
+            # the motor stalls), not something in the way. (Dec 17: the elbow stalled 2 deg
+            # from its end, was "blocked" there, and the object went "out of reach".)
+            at_end = [k for k in short if at_range_end(model, k, start[k], use[k], now[k])]
+            stuck = [k for k in short if k not in at_end]
+            if not stuck:
+                for k in at_end:
+                    print("   (joint {} at the end of its range, {:+.0f}: as far as it goes)".format(
+                        model.joints[k], now[k]))
+                return      # near enough: the camera looks and corrects from here
+            if attempt == REPLANS:
+                raise e
             for k in stuck:
                 model.block(k, now[k], 1 if use[k] > start[k] else -1)
                 print("   joint {} stuck at {:+.0f} (wanted {:+.0f}): not going past that this run".format(
@@ -542,20 +620,32 @@ def move_replan(brick, model, tgt, dps, replan=None):
             print("   found a way round it")
 
 
-def go(brick, cam, model, target, dps, label, correct=True, carrying=None, heights=None, log=None):
+def go(brick, cam, model, target, dps, label, correct=True, carrying=None, heights=None, log=None,
+       need_cm=None):
     """Grab point to target (cm), then check with the camera and correct. Returns the
-    measured error (cm) or None if it could not be checked."""
+    measured error (cm) or None if it could not be checked. need_cm: past CORRECTIONS, go
+    on correcting while further off than this, getting nearer each time or not."""
     joints = model.joints
     target = np.asarray(target, float)
     if AVOID["obstacles"]:
         travel(brick, cam, model, target, dps, label, carrying is not None, heights)
     else:
-        tgt, why = model.reach(target, encoders(brick, joints))
+        enc = encoders(brick, joints)
+        tgt, why = model.reach(target, enc)
         if tgt is None:
             raise rt.Stop("{}: {}".format(label, why))
+        # from where the camera sees the links, their slop taken up (the encoders alone put
+        # the Dec 11 shoulder anywhere in its 20 deg band: the first move landed 4-10 cm off)
+        poses = cam.look_poses(n=3, heights=heights)
+        if model.markers[-1] in poses:
+            q_aim, q_s, _, _ = model.correction_q(enc, poses, target, fill=enc_guess(model, enc))
+            tgt = model.motor_targets(enc, q_s, q_aim)
+        else:
+            q_aim = model.q_from_enc(tgt)
+            tgt = np.asarray(enc, float) + take_up_slop(model, q_aim - model.q_from_enc(enc))
         move_replan(brick, model, tgt, dps, replan=lambda: model.reach(target, encoders(brick, joints))[0])
-    err = None
-    for k in range(CORRECTIONS + 1):
+    err, best = None, np.inf
+    for k in range(CORRECTIONS + MORE_CORRECTIONS + 1):
         time.sleep(0.3)
         poses = cam.look_poses(heights=heights)
         enc = encoders(brick, joints)
@@ -577,26 +667,38 @@ def go(brick, cam, model, target, dps, label, correct=True, carrying=None, heigh
                "target_cm": target.tolist(), "err_cm": err}
         if log is not None:
             log.append(row)
-        if not correct or err <= GOOD_CM or k == CORRECTIONS:
+        gained, best = best - err, min(best, err)
+        # past CORRECTIONS only while it is still getting there (Dec 17: let go of the bottle
+        # 5 cm short after 4 corrections, the last few getting it nearer) -- or, with need_cm
+        # (at the object), while too far off for the jaws: with the shoulder's play each
+        # correction lands 1-3 cm either way, and closing on the fourth whatever it was
+        # missed the bottle (rehearsal, Dec 17 arm: closed 2-3 cm off, twice, BLOCKED)
+        if need_cm is None:
+            done = k >= CORRECTIONS and (gained < 0.3 or err <= 2 * GOOD_CM)
+        else:
+            done = k >= CORRECTIONS and err <= need_cm
+        if not correct or err <= GOOD_CM or k == CORRECTIONS + MORE_CORRECTIONS or done:
             break
-        new, slip, why = model.correction(enc, poses, aim)
+        q_new, q_now, slip, why = model.correction_q(enc, poses, aim, fill=enc_guess(model, enc))
         row["slip_deg"] = None if slip is None else list(slip)
-        if new is None:
+        if q_new is None:
             print("   ({}: correction not possible: {})".format(label, why))
             break
-        q_now = q_new = None
+        new = model.motor_targets(enc, q_now, q_new)
         if AVOID["obstacles"]:
-            q_now = seen_q(model, poses, enc)
-            q_new = q_now + (np.asarray(new, float) - np.asarray(enc, float)) * model.slope * ch.DEG
-            if not AVOID["body"].segment_clear(q_now, q_new, AVOID["obstacles"], AVOID["margin"] / 2,
-                                               carrying is not None):
+            # half the margin -- or, by the box (an object right next to it), no closer than
+            # now and at least GOAL_MIN_CM (a correction may not edge it in, one by one)
+            c_now, c_new = AVOID["body"].clearance(np.array([q_now, q_new]), AVOID["obstacles"], carrying is not None)
+            m = min(AVOID["margin"] / 2, min(c_now, c_new) - collide.SLACK_CM)
+            if (c_new < min(AVOID["margin"] / 2, max(collide.GOAL_MIN_CM, c_now)) or
+                    not AVOID["body"].segment_clear(q_now, q_new, AVOID["obstacles"], m, carrying is not None)):
                 print("   ({}: {:.1f} cm off, but correcting would go too near the obstacle)".format(label, err))
                 break
         print("   {}: {} {:.1f} cm off{}, correcting{}".format(
             label, what, err, "" if slip is None else " (joints {} deg from their encoders)".format(
                 " / ".join("{:+.0f}".format(s) for s in slip)),
             " as far as it goes: " + why if why else ""))
-        if q_now is None:
+        if not AVOID["obstacles"]:
             move_replan(brick, model, new, dps)
         else:
             # near an obstacle: in steps, slop taken up, watched (one plain move: the
@@ -612,27 +714,84 @@ def go(brick, cam, model, target, dps, label, correct=True, carrying=None, heigh
 # ----------------------------------------------------------------------------
 # Obstacles: plan round them, move waypoint by waypoint, look at each one
 # ----------------------------------------------------------------------------
-AVOID = {"obstacles": [], "body": None, "margin": 1.5}
-REPLANS_AROUND = 6
+AVOID = {"obstacles": [], "body": None, "margin": 2.0}
+REPLANS_AROUND = 6      # plans in a row that get no nearer the target: then it gives up
+REPLANS_MAX = 15        # plans in all, however it is going
+PROGRESS_CM = 2.0       # nearer than this to the target than its best so far: progress
+# On the way it stops only this near an obstacle (the body model is the real size since
+# Dec 17). It used to stop at half the margin AND closer than planned: the arm drifts ~1 cm
+# off any plan (load play, slop, the camera), so with the margin 1.5 it stopped at 0.75 cm,
+# backed off, planned again, six times, and gave up a few cm from the destination with
+# 2+ cm to spare. The margin is the room to drift; this is the line it may not cross.
+STOP_CM = 0.5
+
+
+OFF_TABLE_CM = 10.0   # a marker further than this outside the table's corners is not on an obstacle
+HIDDEN_NEAR_CM = 15.0  # a remembered marker not seen now is kept only if the arm or the object is this near
+OBSTACLE_LOG = []      # every change of the obstacles, for the run's record
 
 
 def update_obstacles(cam, heights, not_obstacles, known, args):
     """Every marker that is not a corner, the object, the destination or on the arm is on
-    an obstacle (at --obstacle-height). Positions are remembered: one hidden behind the arm
-    is still there."""
+    an obstacle (at --obstacle-height). known: their positions, remembered between looks,
+    so one hidden behind the arm or the object is still there -- but only then:
+      - a marker not seen now, with nothing near it that could hide it, is gone;
+      - a marker not seen now whose box-mate WAS seen, somewhere else, went with the box.
+    (Dec 11 17:21: the box was moved, one of its markers was remembered where it had been,
+    and the obstacle was drawn from there to the other one, across the arm's way to the
+    destination: every fetch after that refused.)"""
     poses = cam.look_poses(heights=heights)
     new = sorted(set(poses) - not_obstacles)
     if any(heights.get(i) != args.obstacle_height for i in new):
         for i in new:
             heights[i] = args.obstacle_height
         poses = cam.look_poses(heights=heights)     # again, at the right height
-    known.update({i: poses[i] for i in new if i in poses})
+    # only markers ON the table (Dec 11: something on the cloth beside it read as a marker,
+    # became an obstacle, and -- remembered -- stayed one all run). Not too strict: a box
+    # marker 12 cm up by the front edge read 4 cm past it.
+    ws = vision.load_workspace()
+    corners = np.array(list(vision.corners_cm(ws).values()), float)
+    lo, hi = corners.min(0) - OFF_TABLE_CM, corners.max(0) + OFF_TABLE_CM
+    off = [i for i in new if i in poses and not np.all((lo <= poses[i][:2]) & (poses[i][:2] <= hi))]
+    for i in off:
+        if i not in getattr(update_obstacles, "told", set()):
+            print("   (marker {} at ({:.0f}, {:.0f}) cm is off the table: not an obstacle)".format(i, *poses[i][:2]))
+            update_obstacles.told = getattr(update_obstacles, "told", set()) | {i}
+    seen = {i: poses[i] for i in new if i in poses and i not in off}
+    corner_ids = {int(k) for k in ws["corners_cm"]}
+    # what could hide a box marker 12 cm up: the arm, the object -- not a flat marker (Dec 17:
+    # the destination marker beside where the box had been kept its marker "hidden" there,
+    # an obstacle with no box, amber everywhere near it)
+    hiders = [poses[i][:2] for i in poses if i in not_obstacles and i not in corner_ids
+              and heights.get(i, 1.0) > 0.0]
+    anywhere = {i: poses[i] for i in new if i in poses}        # off the table too
+    before = [o.ids for o in AVOID["obstacles"]]
+    for i in sorted(set(known) - set(seen)):
+        mates = [j for j in anywhere if j in known and np.hypot(*(known[j][:2] - known[i][:2])) < args.obstacle_length]
+        moved = [j for j in mates if np.hypot(*(anywhere[j][:2] - known[j][:2])) > 2.0]
+        hidden = any(np.hypot(*(np.asarray(h) - known[i][:2])) < HIDDEN_NEAR_CM for h in hiders)
+        if moved or not hidden:
+            print("   (obstacle marker {} not seen{}: forgetting where it was)".format(
+                i, ", and marker {} moved".format(moved[0]) if moved else ""))
+            del known[i]
+    known.update(seen)
     obs = collide.obstacles_from_markers(known, sorted(known), args.obstacle_length, args.obstacle_depth,
                                          args.obstacle_across)
-    if [o.ids for o in obs] != [o.ids for o in AVOID["obstacles"]]:
+    changed = [o.ids for o in obs] != before or any(
+        max(np.hypot(*(o.a - p.a)), np.hypot(*(o.b - p.b))) > 1.0 for o, p in zip(obs, AVOID["obstacles"]))
+    if [o.ids for o in obs] != before:
         for o in obs:
             print("   obstacle: {}".format(o))
+        if not obs and before:
+            print("   no obstacles now")
+    if changed:
+        OBSTACLE_LOG.append({"time": time.strftime("%H:%M:%S"),
+                             "markers": {str(i): [round(float(v), 2) for v in known[i]] for i in sorted(known)},
+                             "seen_now": sorted(seen),
+                             "obstacles": [{"ids": list(o.ids), "a": o.a.round(2).tolist(), "b": o.b.round(2).tolist(),
+                                            "r": float(o.r)} for o in obs]})
     AVOID["obstacles"] = obs
+    cam.obstacle_h = args.obstacle_height
     cam.obstacles = obs
     return obs
 
@@ -665,16 +824,25 @@ class ReachView:
         self.key = None
         self.region = None
 
-    def update(self, model, obstacles, q_now, body, margin):
-        key = (tuple(model.markers), tuple((o.ids, tuple(np.round(o.a)), tuple(np.round(o.b))) for o in obstacles))
-        if key == self.key:
+    def update(self, model, obstacles, q_now, body, margin, dest=None):
+        # the same unless an obstacle came, went or moved over 2 cm, or the destination
+        # moved over 2 cm (the camera's jitter alone would start the working-out again)
+        if dest is not None and not obstacles:
+            dest = None             # no obstacle: anywhere in reach can be carried anywhere in reach
+        if (self.key is not None and self.key[0] == tuple(model.markers) and len(self.key[1]) == len(obstacles)
+                and all(o.ids == p.ids and max(np.hypot(*(o.a - p.a)), np.hypot(*(o.b - p.b))) <= 2.0
+                        for o, p in zip(obstacles, self.key[1]))
+                and (self.key[2] is None) == (dest is None)
+                and (dest is None or np.hypot(*(np.asarray(dest) - self.key[2])) <= 2.0)):
             return
+        key = (tuple(model.markers), list(obstacles), None if dest is None else np.asarray(dest, float))
         self.key = key
         if obstacles:
-            print("   (working out where the object can go now, round the obstacle: a few seconds)")
+            print("   (working out where the object can go now, round the obstacle{}: a few seconds)".format(
+                " and on to the destination" if dest is not None else ""))
 
         def work():
-            region = reachmap.Region(model, obstacles, q_now=q_now, body=body, margin=margin)
+            region = reachmap.Region(model, obstacles, q_now=q_now, body=body, margin=margin, dest=key[2])
             if self.key != key:          # the obstacles moved again meanwhile
                 return
             self.region = region
@@ -688,15 +856,27 @@ class ReachView:
                 saved = ", saved as {}_camera.png / _top.png".format(stem.relative_to(ROOT))
             except Exception as e:      # a picture not saved is no reason to stop
                 saved = " (pictures not saved: {})".format(e)
-            print("\n   where the object can go: {}{}".format(reachmap.legend(region)[0], saved))
+            lines = reachmap.legend(region)
+            print("\n   where the object can go: {}{}".format(lines[0], saved))
+            for line in lines[1:]:
+                print("   " + line)
 
         threading.Thread(target=work, daemon=True).start()
 
 
+def enc_guess(model, enc):
+    """Joint angles from the encoders alone: the mid-band angle, less the half band the way
+    each motor last turned (the link trails it). Taken for a link whose marker is hidden:
+    at mid-band, the slop take-up was half a band out -- an 18 deg band, a link jumping 9
+    deg (sim: into the wall)."""
+    d = np.array([LAST_DIR.get(p, 0) for p in model.joints], float)
+    return model.q_from_enc(enc) - model.half_slop() * d
+
+
 def seen_q(model, poses, enc):
     """Joint angles as the camera sees them (hidden middle links from their encoders);
-    the encoder model's if the last link's marker is hidden too."""
-    qm = model.q_from_enc(enc)
+    the encoders' if the last link's marker is hidden too."""
+    qm = enc_guess(model, enc)
     if model.markers[-1] not in poses:
         return qm
     return model.q_seen(poses, near=qm, fill=qm)
@@ -709,18 +889,16 @@ def take_up_slop(model, dq, sits=None):
     put while the others go on, and the arm leaves the planned path -- by up to the slop,
     far more than any margin (sim: into the wall).
     sits: where each link sits in its dead band, seen - q_from_enc(enc) (rad), from a look
-    just now. Better than the way the motor last turned: a short move back leaves the link
-    part way across (sim: LAST_DIR said "pushing", the shoulder sat mid-band and stayed put
-    for 5 deg while the elbow swung into the wall)."""
+    just now (Chain.motor_targets). Better than the way the motor last turned: a short move
+    back leaves the link part way across (sim: LAST_DIR said "pushing", the shoulder sat
+    mid-band and stayed put for 5 deg while the elbow swung into the wall)."""
     dq = np.asarray(dq, float)
-    h = np.asarray(model.info.get("half_slop_rad") or [0.0] * model.n, float)
-    moving = np.abs(dq) > 1e-5
     if sits is not None:
-        # pushing up, the link trails the motor by |h|: the motor has |h| + sits to make up
-        # first (0 if already pushing, 2|h| from the far side)
-        p = np.clip(np.asarray(sits, float), -np.abs(h), np.abs(h))
-        extra = np.where(moving, np.sign(dq) * np.abs(h) + p, 0.0)
-        return (dq + extra) / (model.slope * ch.DEG)
+        enc0 = np.zeros(model.n)
+        q0 = model.q_from_enc(enc0) + np.asarray(sits, float)
+        return model.motor_targets(enc0, q0, q0 + dq)
+    h = model.half_slop()
+    moving = np.abs(dq) > 1e-5
     dm = np.where(moving, np.sign(dq / model.slope), 0.0)       # which way each motor turns
     last = np.array([LAST_DIR.get(p, 0) for p in model.joints], float)
     extra = np.where(dm == 0, 0.0, np.where(last == dm, 0.0, np.where(last == 0, h * dm, 2 * h * dm)))
@@ -728,6 +906,13 @@ def take_up_slop(model, dq, sits=None):
 
 
 WATCH_CM = 2.5     # a step planned within this much of the margin: the camera checks it
+
+
+def nearest_note(body, q, obs, carrying):
+    """Which part is that near, and the pose: for run_report (Dec 17: read 0.1-0.3 cm with
+    2+ cm to spare, and the log could not say which part it meant)."""
+    part, _ = body.nearest(q, obs, carrying)
+    return " ({}; joints {} deg)".format(part, ", ".join("{:.0f}".format(np.degrees(v)) for v in q))
 
 
 def follow(brick, cam, model, q_leg, w, dps, carrying, heights, keep):
@@ -740,45 +925,162 @@ def follow(brick, cam, model, q_leg, w, dps, carrying, heights, keep):
     at all -- sim: the elbow went on alone, into the wall); the slop is taken up once, on
     the first step, from where the camera saw each link sit in it."""
     body, obs, margin = AVOID["body"], AVOID["obstacles"], AVOID["margin"]
+    q_leg, w = np.asarray(q_leg, float), np.asarray(w, float)
     enc_leg = np.asarray(encoders(brick, model.joints), float)
-    sits = q_leg - model.q_from_enc(enc_leg)
-    take_up = take_up_slop(model, w - q_leg, sits) - (w - q_leg) / (model.slope * ch.DEG)
-    floor = min(keep, float(body.clearance(np.asarray(q_leg)[None], obs, carrying)[0]) - 0.3)
+    # how far off the plan the slop alone can put the arm: a link shoved round inside its
+    # band by the next joint turning (sim, Dec 10-like arm: 15 cm planned, the elbow's sweep
+    # walked the shoulder through its 18 deg band and the arm into the wall -- never looked
+    # at, as the PLAN never came within the watch distance)
+    drift = float((2 * np.abs(model.half_slop()) * collide.reach_per_joint(body, q_leg)).sum())
+    unknown = []
+    n = max(2, int(np.ceil(np.abs(w - q_leg).max() / ch.DEG)) + 1)
+    path = q_leg + np.linspace(0, 1, n)[:, None] * (w - q_leg)
+    if float(body.clearance(path, obs, carrying).min()) < margin + WATCH_CM + drift:
+        # near it: where each link sits in its band must be SEEN, not guessed (a hidden
+        # marker's link taken from its encoder, the take-up was up to a band out)
+        for _ in range(3):
+            poses = cam.look_poses(n=4, heights=heights)
+            if all(m in poses for m in model.markers):
+                break
+        enc_leg = np.asarray(encoders(brick, model.joints), float)
+        if model.markers[-1] in poses:
+            q_leg = seen_q(model, poses, enc_leg)
+        unknown = [k for k, m in enumerate(model.markers) if m not in poses]
+        if model.markers[-1] not in poses:
+            unknown = list(range(model.n))
+    take_up = model.motor_targets(enc_leg, q_leg, w, unknown=unknown) - (enc_leg + (w - q_leg) / (model.slope * ch.DEG))
+    floor = min(keep, float(body.clearance(q_leg[None], obs, carrying)[0]) - 0.3)
+    if unknown != list(range(model.n)) and np.abs(take_up).max() > 1.0 and \
+            float(body.clearance(path, obs, carrying).min()) < margin + WATCH_CM + drift:
+        # near it: take the slop up ON ITS OWN first, and look. Taken up with the first
+        # step, a few degrees wrong in where a link sat in its band -- or the elbow's motor
+        # turning through its band shoving the shoulder round -- moved the arm a cm before
+        # anyone looked (rehearsal, Dec 11-like arm: 0.8 cm clear to touching the box)
+        try:
+            move_replan(brick, model, enc_leg + take_up, dps)
+        except rt.Stop:
+            brick.stop()
+        poses = cam.look_poses(n=2, heights=heights)
+        enc_leg = np.asarray(encoders(brick, model.joints), float)
+        if model.markers[-1] in poses:
+            q_leg = seen_q(model, poses, enc_leg)
+            c = float(body.clearance(q_leg[None], obs, carrying)[0])
+            if c < floor:
+                return "the camera sees it {:.1f} cm from the obstacle, closer than planned{}".format(
+                    c, nearest_note(body, q_leg, obs, carrying))
+            if not body.segment_clear(q_leg, w, obs, min(keep, c) - 1e-6, carrying):
+                return "taking up the slop moved it off the plan"
+            unknown = [k for k, m in enumerate(model.markers) if m not in poses]
+            take_up = (model.motor_targets(enc_leg, q_leg, w, unknown=unknown)
+                       - (enc_leg + (w - q_leg) / (model.slope * ch.DEG)))
+        else:
+            take_up = np.zeros(model.n)     # taken up already, as far as anyone can tell
+        floor = min(keep, float(body.clearance(q_leg[None], obs, carrying)[0]) - 0.3)
     for sq in collide.steps(body, obs, q_leg, w, carrying):
         tgt = enc_leg + (sq - q_leg) / (model.slope * ch.DEG) + take_up
-        use = [min(max(v, lo), hi) for v, (lo, hi) in zip(tgt, model.usable_ranges())]
-        if max(abs(t - u) for t, u in zip(tgt, use)) > 1.0:
-            # that joint would stop at its end and the others go on without it, off the
-            # plan (sim: the shoulder held at its end, the rest of the arm into the wall)
+        use = [min(max(v, lo), hi) for v, (lo, hi) in zip(tgt, model.drive_ranges())]
+        # past its end only by the slop take-up: the joint goes to its end, the link a few
+        # degrees short at most (the camera checks). (Dec 17: the destination pose had the
+        # elbow 7 deg from its end, its take-up 6.6: "would run out of range" six times
+        # over, crawling, then gave up a few cm from the destination.)
+        # (and a few degrees more: under load a link trails its motor further than the
+        # learned band -- Dec 17, 13-16 deg on the shoulder -- so a waypoint near a range
+        # end wants its motor a little past that end: "would run out of range", six times)
+        over = [abs(t - u) - abs(tu) for t, u, tu in zip(tgt, use, take_up)]
+        if max(over) > OVER_RANGE_DEG:
+            # the PLAN itself past the end: that joint would stop at its end and the others
+            # go on without it (sim: the shoulder held at its end, the rest into the wall)
             return "a joint would run out of range"
+        before = encoders(brick, model.joints)
         try:
             move_replan(brick, model, tgt, dps)     # a stuck joint: blocked there, stops
         except rt.Stop:
             brick.stop()
         got = encoders(brick, model.joints)
-        if max(abs(u - g) for u, g in zip(use, got)) > 2 * PROGRESS_DEG:
+        if any(abs(u - g) > 2 * PROGRESS_DEG and not at_range_end(model, k, b, u, g)
+               for k, (u, g, b) in enumerate(zip(use, got, before))):
             return "a joint did not get there"
-        if float(body.clearance(sq[None], obs, carrying)[0]) < margin + WATCH_CM:
+        planned = float(body.clearance(sq[None], obs, carrying)[0])
+        if planned < margin + WATCH_CM + drift:
             # close: is the arm where the plan says? (a joint kicked round by the next one
             # turning -- Dec 10's shoulder -- or anything else the model does not know)
             seen = seen_q(model, cam.look_poses(n=2, heights=heights), got)
             c = float(body.clearance(seen[None], obs, carrying)[0])
-            if c < floor:
-                return "the camera sees it {:.1f} cm from the obstacle, closer than planned".format(c)
+            # (stopped, travel() backs it away before planning on: planning on from where it
+            # stopped, kick-back took each new plan a little further in)
+            if c < min(floor, planned - 0.3):      # (a goal right by the box is planned close)
+                return "the camera sees it {:.1f} cm from the obstacle, closer than planned{}".format(
+                    c, nearest_note(body, seen, obs, carrying))
     return ""
 
 
-def travel(brick, cam, model, target, dps, label, carrying, heights):
+# back_away(): each step this much further away, each joint at most this far. (0.6 cm, 3 deg:
+# smaller than what the play does -- turning a joint round, the take-up alone is 9-15 motor
+# deg, the elbow's shoves the shoulder link round, and the camera reads a link to ~1.5 deg --
+# so each step landed +-1 cm at random and the arm jittered against the box: rehearsal, Dec 17
+# arm, 129 moves up to 1.1 cm into it, "stuck, cannot get away". At 1.5 cm it got clear.)
+BACK_STEP_CM, BACK_STEP_DEG = 1.5, 6.0
+
+
+def back_away(brick, cam, model, dps, label, carrying, heights, tries=12):
+    """Stopped closer to the obstacle than planned: straight away from it, in small watched
+    steps (each the joint move that the clearance grows fastest along), until the margin is
+    kept again -- before planning on. (Planning straight on from there, each new plan's
+    first leg started where the last stopped, and the kick-back took the next one a little
+    further in: sim, 1.3 cm -> 0.8 -> -0.2 -> -0.7 -> -1.5.) Raises rt.Stop if it gets no
+    further from it."""
+    body, obs, margin = AVOID["body"], AVOID["obstacles"], AVOID["margin"]
+    lo, hi = model.q_bounds()
+    clear = lambda q: float(body.clearance(np.asarray(q)[None], obs, carrying)[0])  # noqa: E731
+    start = best = None
+    for attempt in range(tries):
+        enc = encoders(brick, model.joints)
+        q = seen_q(model, cam.look_poses(n=4, heights=heights), enc)
+        c = clear(q)
+        if start is None:
+            start = c
+        # back out to the whole margin before planning on (Dec 17: backed out only 0.5 cm,
+        # to ~1 cm, re-planned from right by the box, and the next leg hit it)
+        if c >= margin:
+            return
+        best = c if best is None else max(best, c)
+        if attempt == tries - 1 and best >= start + 1.0:
+            return          # not all the way, but well clear of where it stopped
+        if attempt >= 5 and best < start + 0.1:
+            raise rt.Stop("{}: stuck {:.1f} cm from the obstacle, cannot get away from it".format(label, c))
+        e = 0.5 * ch.DEG
+        grad = np.array([(clear(np.clip(q + e * np.eye(model.n)[k], lo, hi)) -
+                          clear(np.clip(q - e * np.eye(model.n)[k], lo, hi))) / (2 * e) for k in range(model.n)])
+        if not np.any(grad):
+            raise rt.Stop("{}: stuck by the obstacle".format(label))
+        dq = BACK_STEP_CM * grad / float(grad @ grad)    # about BACK_STEP_CM further away
+        dq *= min(1.0, BACK_STEP_DEG * ch.DEG / float(np.abs(dq).max()))
+        w = np.clip(q + dq, lo, hi)
+        print("   {}: {:.1f} cm from the obstacle: backing away from it first".format(label, c))
+        follow(brick, cam, model, q, w, dps, carrying, heights, c - 0.3)     # no closer than now
+
+
+def travel(brick, cam, model, target, dps, label, carrying, heights, goal_q=None):
     """Grab point to (near) target without any part of the arm getting within the margin
     of an obstacle: plan in joint space from where the camera SEES the arm, go waypoint by
     waypoint, look at each, and plan again from where it really got to if the rest of the
     way is no longer clear (slop, a stuck joint)."""
     body, obs, margin = AVOID["body"], AVOID["obstacles"], AVOID["margin"]
-    for attempt in range(REPLANS_AROUND):
+    best, stale = np.inf, 0
+    for attempt in range(REPLANS_MAX):
         poses = cam.look_poses(heights=heights)
         enc = encoders(brick, model.joints)
         q = seen_q(model, poses, enc)
-        path, why = collide.plan(body, obs, q, target, margin, carrying)
+        # give up only when the plans stop getting it anywhere, not after a fixed number
+        # (Dec 17: each of six plans got nearer the destination, then it gave up)
+        d = float(np.hypot(*(model.grab(q) - np.asarray(target, float))))
+        if d < best - PROGRESS_CM:
+            best, stale = d, 0
+        else:
+            stale += 1
+            if stale >= REPLANS_AROUND:
+                break
+        path, why = collide.plan(body, obs, q, target, margin, carrying, goal_q=goal_q)
         if path is None:
             raise rt.Stop("{}: {}".format(label, why))
         if len(path) > 2:
@@ -787,10 +1089,11 @@ def travel(brick, cam, model, target, dps, label, carrying, heights):
                  [(label, target, 0, (0, 0, 255))], text="{}: planned round the obstacle".format(label),
                  path=[body.points(w)[0, model.n] for w in path])
         replan = False
-        # Planned with the whole margin; on the way, half of it will do (each leg ends a
-        # little off its waypoint -- slop, stick -- and the legs the shortcutting leaves
-        # run right along the margin: held to all of it, every plan failed its own check).
-        keep = margin / 2
+        # Planned with the whole margin; on the way, anything down to STOP_CM will do (each
+        # leg ends a little off its waypoint -- slop, stick -- and the legs the shortcutting
+        # leaves run right along the margin: held to all of it, every plan failed its own
+        # check; held to half of it, Dec 17's runs stopped and replanned until they gave up).
+        keep = min(STOP_CM, margin)
         legs, backed = list(enumerate(path[1:], 1)), set()
         while legs:
             i, w = legs.pop(0)
@@ -809,28 +1112,127 @@ def travel(brick, cam, model, target, dps, label, carrying, heights):
                         w = back
                     else:
                         print("   {}: the arm is not quite where planned: planning again from here".format(label))
+                        AVOID.setdefault("notes", []).append("{}: not where planned at waypoint {}".format(label, i))
                         replan = True
                         break
             why = follow(brick, cam, model, q, w, dps, carrying, heights, keep)
             if why:
                 print("   {}: on the way to waypoint {}: {}: planning again from here".format(label, i, why))
+                AVOID.setdefault("notes", []).append("{}: waypoint {}: {}".format(label, i, why))
                 replan = True
+                if why.startswith("the camera sees it"):
+                    back_away(brick, cam, model, dps, label, carrying, heights)
             if replan:
                 break
             q = w
         if not replan:
             return
-    raise rt.Stop("{}: could not get round the obstacle in {} tries".format(label, REPLANS_AROUND))
+    raise rt.Stop("{}: could not get round the obstacle ({} plans, {}; {:.1f} cm to go)".format(
+        label, attempt + 1, "the last {} no nearer".format(stale) if stale else "the limit", d))
 
 
-def behind(model, brick, target):
-    """A point APPROACH_CM back from target along the line last joint -> grab point."""
+def go_home(brick, cam, model, dps, heights, carrying=False):
+    """Back to the home pose (every motor count 0) -- round the obstacle if there is one
+    (it used to go straight there, through whatever was in the way). If no clear way home
+    is found it stays where it is and says so."""
+    if AVOID["obstacles"]:
+        q_home = model.q_from_enc(np.zeros(model.n))
+        try:
+            travel(brick, cam, model, model.grab(q_home), dps, "home", carrying, heights, goal_q=q_home)
+        except rt.Stop as e:
+            print("   ({} -- staying here: move the box or the arm by hand if it is in the way)".format(e))
+            return False
+    move_replan(brick, model, [0.0] * model.n, dps)     # a stall: pushed again; at a range end: fine
+    return True
+
+
+# The object may be set down this far from the destination marker if no nearer is in reach.
+# (Dec 17's destination is 0.3 cm inside the shoulder's reach; the grab point refined in a
+# grab, or the bottle sitting a little off in the jaws, put it 1.8 cm outside: refused,
+# rehearsal. Set down 2 cm short beats not at all.)
+DEST_TOL_CM = 3.0
+PLACED_OK_CM = 3.5   # set down nearer the marker than this: DONE (else: PLACED, BUT)
+
+
+def dest_aim(model, dest, enc, say=False):
+    """Where to set the object down: on the destination marker, or -- if that is just past
+    the arm's reach -- as near it as the arm gets, within DEST_TOL_CM. (Dec 17: a
+    destination 0.3 cm past the reach was refused, and the whole map went amber with
+    "cannot carry it there"; setting it down 0.3 cm short is fine.)"""
+    dest = np.asarray(dest, float)
+    q, why = model.solve(dest, model.q_from_enc(enc), best_effort=True)
+    if not why:
+        return dest
+    near = model.grab(q)
+    off = float(np.hypot(*(near - dest)))
+    if off > DEST_TOL_CM:
+        return dest
+    # a hair inside the reach, so that solving for it again finds it
+    base = model.pivots_world(q)[0]
+    aim = near + 0.1 * (base - near) / max(np.hypot(*(base - near)), 1e-9)
+    if say:
+        print("   (the destination is {:.1f} cm past my reach: setting the object down as near it as I can)".format(off))
+    return aim
+
+
+def behind(model, brick, target, dist=APPROACH_CM):
+    """A point dist back from target along the line last joint -> grab point."""
     tgt, _ = model.reach(target, encoders(brick, model.joints))
     if tgt is None:
         return None
     q = model.q_from_enc(tgt)
     d = np.asarray(target, float) - model.pivots_world(q)[-1]
-    return np.asarray(target, float) - APPROACH_CM * d / max(np.hypot(*d), 1e-9)
+    return np.asarray(target, float) - dist * d / max(np.hypot(*d), 1e-9)
+
+
+def can_go(model, brick, p, carrying):
+    """p in reach, and (with an obstacle) the arm there clear of it by the margin."""
+    tgt, _ = model.reach(p, encoders(brick, model.joints))
+    if tgt is None:
+        return False
+    if AVOID["obstacles"]:
+        c = AVOID["body"].clearance(model.q_from_enc(tgt)[None], AVOID["obstacles"], carrying)[0]
+        return c >= AVOID["margin"]
+    return True
+
+
+def approach_point(model, brick, obj):
+    """Where the jaws come in from: behind the object along the last link, as far back as
+    can be reached (6 cm, else 4.5, else 3), or None."""
+    for d in (APPROACH_CM, 4.5, 3.0):
+        p = behind(model, brick, obj, d)
+        if p is not None and can_go(model, brick, p, False):
+            return p
+    return None
+
+
+def pull_point(model, brick, obj, pre):
+    """Where to pull the closed jaws to, to see whether the object comes along: back to
+    the approach point, or 5 cm any way the arm can go holding it -- with a box near, the
+    one that keeps the arm (and the object) furthest from it. (Dec 11 rehearsal: an object
+    by the arm's base had no approach point, the pull was skipped, "carrying on" -- the jaws
+    had missed, and it "delivered" nothing 17 cm from the destination. Dec 17 sim: by the
+    box, the pull back to the approach point -- clear of it without the object -- had to
+    wind past the box with it, and grazed it.)"""
+    obj = np.asarray(obj, float)
+    base = model.pivots_world(model.q_from_enc(encoders(brick, model.joints)))[0]
+    out = obj - base
+    h0 = math.atan2(out[1], out[0])
+    cands = [] if pre is None else [np.asarray(pre, float)]
+    for dh in (0, 180, 90, -90, 45, -45, 135, -135):      # straight out first, then back in
+        h = h0 + math.radians(dh)
+        cands.append(obj + 5.0 * np.array([math.cos(h), math.sin(h)]))
+    if not AVOID["obstacles"]:
+        return next((p for p in cands if can_go(model, brick, p, True)), None)
+    best, best_c = None, -np.inf
+    for p in cands:
+        tgt, _ = model.reach(p, encoders(brick, model.joints))
+        if tgt is None:
+            continue
+        c = float(AVOID["body"].clearance(model.q_from_enc(tgt)[None], AVOID["obstacles"], True)[0])
+        if c >= AVOID["margin"] and c > best_c + 0.5:      # (the earlier one, unless clearly roomier)
+            best, best_c = p, c
+    return best
 
 
 GRAB_TRIES = 2
@@ -851,11 +1253,16 @@ def grab_and_check(brick, cam, grip, model, args, obj, pre, heights, run):
         print("   gripper: " + reading)
         run["steps"].append(["grip", reading])
         return False
-    if pre is None or g0 is None or o0 is None:
-        print("   gripper: {} (cannot check with the camera here: carrying on)".format(reading))
+    pull = pull_point(model, brick, obj, pre)
+    if pull is None or g0 is None or o0 is None:
+        print("   gripper: {} (cannot check with the camera here{}: carrying on)".format(
+            reading, ": nowhere to pull it to" if pull is None else ""))
         run["steps"].append(["grip", reading + ", not checked"])
         return True
-    go(brick, cam, model, pre, args.dps, "pull", correct=False, carrying=args.object, heights=heights,
+    # corrected by the camera: one plain move back is mostly eaten by the slop when the
+    # arm turns round (Dec 11 16:06: a 5.7 cm pull moved 1.5 cm, and "barely moved" was
+    # taken as held -- nothing was)
+    go(brick, cam, model, pull, args.dps, "pull", correct=True, carrying=args.object, heights=heights,
        log=run["checks"])
     after = cam.look_poses(heights=heights)
     g1, o1 = model.grab_seen(after), after.get(args.object)
@@ -863,22 +1270,48 @@ def grab_and_check(brick, cam, grip, model, args, obj, pre, heights, run):
         print("   gripper: {} (object or jaws hidden after the pull: carrying on)".format(reading))
         run["steps"].append(["grip", reading + ", hidden after pull"])
         return True
-    pulled = float(np.hypot(*(g1 - g0)))
-    came = float(np.hypot(*(o1[:2] - o0[:2])))
+    move = g1 - g0
+    pulled = float(np.hypot(*move))
+    # held = the object went WITH the jaws: along the pull, and is still at them. (Just
+    # "moved": Dec 11 16:06 the closing jaws knocked it 3 cm the other way, that was
+    # taken as held, and the grab point was "refined" onto where it fell.)
+    along = float(np.dot(o1[:2] - o0[:2], move) / max(pulled, 1e-9))
+    gap = float(np.hypot(*(o1[:2] - g1)))
     if pulled < 2.0:
-        held = True
-        verdict = "the pull barely moved ({:.1f} cm): carrying on".format(pulled)
+        held = False
+        verdict = "the pull barely moved ({:.1f} cm): cannot tell, trying again".format(pulled)
     else:
-        held = came >= CAME_ALONG * pulled
-        verdict = "object moved {:.1f} cm of my {:.1f} cm pull: {}".format(
-            came, pulled, "HOLDING it" if held else "NOT holding it")
+        held = along >= CAME_ALONG * pulled and gap < HELD_CM
+        verdict = "object came {:.1f} cm along my {:.1f} cm pull and is {:.1f} cm from the jaws: {}".format(
+            along, pulled, gap, "HOLDING it" if held else "NOT holding it")
     print("   gripper: {}; {}".format(reading, verdict))
     run["steps"].append(["grip", "{}; {}".format(reading, verdict)])
-    if held and after.get(model.markers[-1]) is not None:
+    if held and AVOID["body"] is not None:
+        # held off-centre: the object reaches that much further than the planner's circle
+        # at the grab point (Dec 17: held 3.5 cm from the jaws' centre, carried into the box)
+        # (not by the camera's own ~1 cm: Dec 17, "1.2 cm from the jaws" made the bottle
+        # 1.2 cm fatter, and the stop read -0.1 cm with the bottle 1.1 cm clear and more)
+        AVOID["body"].object_r = args.object_radius + max(0.0, min(gap, HELD_CM) - HOLD_NOISE_CM)
+        if gap > HOLD_NOISE_CM:
+            print("   (holding it {:.1f} cm off the jaws' centre: planning with it reaching {:.1f} cm round the grab point)".format(
+                gap, AVOID["body"].hand_r(True)))
+    # refine the grab point only on a clear hold: it is saved, and a wrong one misses every time
+    if held and along >= 0.8 * pulled and gap < HELD_CM / 2 and after.get(model.markers[-1]) is not None:
         uv = ch.to_local(after[model.markers[-1]], o1[:2])
         if np.hypot(*(uv - model.tool)) < HELD_CM:
             old = model.tool.copy()
-            model.tool = 0.5 * model.tool + 0.5 * uv
+            # ACROSS the jaws only: closing them centres the object across, so where it ends
+            # up there is where the jaws' middle is; along them it stays wherever it was, so
+            # where it ends up along says only how far off the last grab landed -- refined on
+            # that too, the grab point wandered with every grab's error, and once it was 2 cm
+            # off along the jaws they closed past the bottle (rehearsal, Dec 17 arm: -0.1 ->
+            # -2.1 cm along over 9 grabs, then "could not get hold of the object")
+            axis = model.tool - model.centres[-1]          # last joint -> grab point, marker frame
+            d = uv - model.tool
+            if np.hypot(*axis) > 1e-6:
+                axis = axis / np.hypot(*axis)
+                d = d - float(d @ axis) * axis
+            model.tool = model.tool + 0.5 * d
             model.save()
             print("   grab point refined by {:.1f} cm".format(float(np.hypot(*(model.tool - old)))))
     return held
@@ -894,7 +1327,8 @@ def main():
     ap.add_argument("--dest", type=int, default=12)
     ap.add_argument("--object-height", type=float, default=11.0)
     ap.add_argument("--dps", type=float, default=30)
-    ap.add_argument("--grip-duty", type=int, default=50)
+    ap.add_argument("--grip-duty", type=int, default=70,
+                    help="%% power for the gripper: its speed, and how hard it squeezes (was 50: slow)")
     ap.add_argument("--wiggle", type=float, default=35,
                     help="deg each motor turns to discover what it moves (must beat the slop, ~18 deg Dec 4)")
     ap.add_argument("--range", nargs=3, action="append", default=[], metavar=("PORT", "LO", "HI"),
@@ -910,10 +1344,12 @@ def main():
     ap.add_argument("--obstacle-depth", type=float, default=3.0, help="cm, its short side")
     ap.add_argument("--obstacle-across", action="store_true",
                     help="one marker on it: the obstacle runs along the marker's y axis, not its x")
-    ap.add_argument("--link-radius", type=float, default=3.5, help="cm, half a link's width (with its motor)")
-    ap.add_argument("--jaw-cm", type=float, default=3.0, help="cm the jaw tips reach past the grab point")
-    ap.add_argument("--object-radius", type=float, default=3.5, help="cm, the carried object's radius")
-    ap.add_argument("--margin", type=float, default=1.5, help="cm the body keeps from obstacles")
+    ap.add_argument("--link-radius", type=float, default=collide.LINK_R, help="cm, half a link's widest part (Dec 18 touch check: 4.3)")
+    ap.add_argument("--jaw-cm", type=float, default=3.0, help="cm from the middle of the held object to the furthest point of the jaw tips")
+    ap.add_argument("--object-radius", type=float, default=2.75, help="cm, the carried object's radius (Dec 17: 5.5 cm across)")
+    ap.add_argument("--gripper-width", type=float, default=8.3, help="cm across the gripper's jaws holding the object")
+    ap.add_argument("--margin", type=float, default=2.0,
+                    help="cm the plan keeps from obstacles; on the way it may drift to STOP_CM (0.5)")
     ap.add_argument("--find-covered", action="store_true",
                     help="also find arm markers a cable lies across (slower camera)")
     ap.add_argument("--reuse", action="store_true",
@@ -932,6 +1368,9 @@ def main():
     ws = vision.load_workspace()
     corner_ids = [int(k) for k in ws["corners_cm"]]
     skip_ids = set(corner_ids) | {args.object, args.dest}
+    # obstacle markers are never on the arm (Dec 17 18:36: the box on the table while the
+    # arm found its joints, box marker 20 taken for a link's, learning failed)
+    skip_ids |= set(range(int(ws.get("obstacle_ids_from", 20)), int(ws.get("target_ids_from", 30))))
     record = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "args": vars(args), "runs": []}
     out = ROOT / "data" / "chain_pick_place_{}.json".format(time.strftime("%Y%m%d_%H%M%S"))
 
@@ -939,6 +1378,8 @@ def main():
     cam = PoseCamera(args.camera, am.Planes(ws), corner_ids, table_cm=(table.min(0), table.max(0)))
     cam.ignore |= skip_ids
     cam.find_covered = args.find_covered
+    cam.reach_h = 0.0       # the green map on the table, where the object's BASE stands (drawn at
+                            # its top marker's height it looked ~8 cm off the table: Dec 17)
     try:
         with Brick(args.host, args.port) as brick:
             found = brick.scan()
@@ -959,9 +1400,12 @@ def main():
             model = None
             try:
                 if args.reuse:
+                    # the saved arm whose markers are all in view (not: exactly the markers in
+                    # view -- the box's 20 and 23 on the table, and --reuse never matched: Dec 17)
                     here = sorted(set(cam.look_poses()) - skip_ids)
-                    model = next((m for m in ch.saved_arms()
-                                  if set(m.markers) == set(here) and set(m.joints) <= set(ports)), None)
+                    fits = [m for m in ch.saved_arms()
+                            if set(m.markers) <= set(here) and set(m.joints) <= set(ports)]
+                    model = max(fits, key=lambda m: len(m.markers), default=None)
                     if model is None:
                         print("--reuse: no saved arm with markers {}: learning it".format(here))
                     else:
@@ -971,7 +1415,7 @@ def main():
                         brick.reset(ports)
                         cam.expect |= set(model.markers)
                         shift = rezero_arm(brick, cam, model, args.dps)
-                        err = None if shift is None else model.body_error(cam.look_poses())
+                        err = None if shift is None else model.body_error(look_all(cam, model.markers))
                         if err is None:
                             print("   a link marker is hidden: learning the arm instead")
                             model = None
@@ -1015,7 +1459,8 @@ def main():
                     model.tool = None if args.reteach else ch.saved_tool(model.markers)
                     cam.expect |= set(model.markers)
                     record["learn"] = {"rows": [[r[0], {str(k): v for k, v in r[1].items()}, r[2]] for r in rows],
-                                       "info": model.info}
+                                       "info": model.info, "slope": [float(v) for v in model.slope],
+                                       "ranges": [list(map(float, r)) for r in model.ranges]}
                     print(model.describe())
                     print("   pivot fit (cm): {}   slop (deg): {}".format(
                         " / ".join("{:.2f}".format(v) for v in model.info["pivot_fit_cm"]),
@@ -1033,10 +1478,17 @@ def main():
                             raise rt.Stop("shape fit too rough: not saved")
                     model.save()
 
+                # which way each motor last turned: where the camera sees the links after each
+                # way is how motor_targets() learns the play this run
+                model.last_dir = LAST_DIR
+                model.play_seen = [[] for _ in model.joints]
+                model.play_h, model.zero_moved = None, np.zeros(model.n)
+
                 # Obstacles: any other marker on the table ---------------------------------------
                 obstacle_poses = {}
                 not_obstacles = set(corner_ids) | {args.object, args.dest} | set(model.markers)
-                AVOID["body"] = collide.Body(model, args.link_radius, args.jaw_cm, args.object_radius)
+                AVOID["body"] = collide.Body(model, args.link_radius, args.jaw_cm, args.object_radius,
+                                              args.gripper_width / 2)
                 AVOID["margin"] = args.margin
                 if not args.no_avoid:
                     update_obstacles(cam, heights, not_obstacles, obstacle_poses, args)
@@ -1081,25 +1533,40 @@ def main():
                     if not args.no_avoid:
                         update_obstacles(cam, heights, not_obstacles, obstacle_poses, args)
                     reach.update(model, AVOID["obstacles"], seen_q(model, poses, encoders(brick, model.joints)),
-                                 AVOID["body"], AVOID["margin"])
-                    cam.show(text="ready: put the object in the green area (s in this window: save a picture)")
-                    cmd = input("\n6) Put the object (marker {}) and the destination marker ({}) down, "
-                                "then Enter (q = quit) ".format(args.object, args.dest)).strip().lower()
+                                 AVOID["body"], AVOID["margin"],
+                                 dest=dest_aim(model, poses[args.dest][:2], encoders(brick, model.joints))
+                                 if args.dest in poses else None)
+                    cam.show(text="ready: stand the object's BASE in the green (s in this window: save a picture)")
+                    cmd = input("\n6) Put the object (marker {}) and the destination marker ({}) down, then Enter "
+                                "(m = look again and redraw the green area first; q = quit) ".format(
+                                    args.object, args.dest)).strip().lower()
                     if cmd == "q":
                         break
+                    if cmd == "m":
+                        continue
                     poses = cam.look_poses(heights=heights)
                     missing = [str(m) for m in (args.object, args.dest) if m not in poses]
                     if missing:
                         print("   not seen: marker " + ", ".join(missing))
                         continue
                     obj, dest = poses[args.object][:2], poses[args.dest][:2]
+                    dest_marker = dest
+                    dest = dest_aim(model, dest, encoders(brick, model.joints), say=True)
                     run = {"object_cm": obj.tolist(), "dest_cm": dest.tolist(), "steps": [], "checks": []}
+                    # a joint stuck during the last fetch (the object dragging, a cable) is not
+                    # stuck for this one: every fetch starts with the full ranges
+                    model.stops = [[None, None] for _ in model.joints]
+                    AVOID["notes"] = run["travel"] = []      # why it planned again, for run_report
+                    if AVOID["body"] is not None:
+                        AVOID["body"].object_r = args.object_radius
                     record["runs"].append(run)
                     enc0 = encoders(brick, model.joints)
                     refused = [(name, model.reach(p, enc0)[1]) for name, p in (("object", obj), ("destination", dest))
                                if model.reach(p, enc0)[0] is None]
                     if not refused and not args.no_avoid:
                         update_obstacles(cam, heights, not_obstacles, obstacle_poses, args)
+                        run["obstacles"] = [{"ids": list(o.ids), "a": o.a.round(2).tolist(), "b": o.b.round(2).tolist(),
+                                             "r": float(o.r)} for o in AVOID["obstacles"]]
                         if AVOID["obstacles"]:
                             refused = clear_way(cam, brick, model, obj, dest, heights)
                     if refused:
@@ -1107,8 +1574,8 @@ def main():
                         print("   REFUSED: " + run["refused"])
                         continue
                     kw = dict(heights=heights, log=run["checks"])
+                    held = False
                     try:
-                        held = False
                         for attempt in range(GRAB_TRIES):
                             grip.open()
                             if attempt:
@@ -1118,12 +1585,10 @@ def main():
                                     break
                                 obj = p0[args.object][:2]
                                 print("   try {}: object now at ({:.1f}, {:.1f})".format(attempt + 1, *obj))
-                            pre = behind(model, brick, obj)
-                            if pre is not None and model.reach(pre, encoders(brick, model.joints))[0] is None:
-                                pre = None
+                            pre = approach_point(model, brick, obj)
                             if pre is not None:
                                 go(brick, cam, model, pre, args.dps, "approach", **kw)
-                            err = go(brick, cam, model, obj, args.dps, "object", **kw)
+                            err = go(brick, cam, model, obj, args.dps, "object", need_cm=GRIP_CM, **kw)
                             run["steps"].append(["at object", err])
                             held = grab_and_check(brick, cam, grip, model, args, obj, pre, heights, run)
                             if held:
@@ -1132,22 +1597,41 @@ def main():
                         if not held:
                             grip.open()
                             raise rt.Stop("could not get hold of the object in {} tries".format(GRAB_TRIES))
+                        # aimed again: the grab point was refined in the grab, and the play and
+                        # the zero learned on the way -- an aim just inside the reach from before
+                        # can be just outside it now (sim: "destination: out of reach", 0.8 cm)
+                        dest = dest_aim(model, dest_marker, encoders(brick, model.joints))
                         err = go(brick, cam, model, dest, args.dps, "destination", carrying=args.object, **kw)
                         run["steps"].append(["at destination", err])
                         grip.open()
-                        back = behind(model, brick, dest)
-                        if back is not None and model.reach(back, encoders(brick, model.joints))[0] is not None:
-                            go(brick, cam, model, back, args.dps, "back off", correct=False, **kw)
-                        move_enc(brick, model.joints, [0.0] * model.n, args.dps)
+                        held = False
+                        try:
+                            back = behind(model, brick, dest)
+                            if back is not None and can_go(model, brick, back, False):
+                                go(brick, cam, model, back, args.dps, "back off", correct=False, **kw)
+                            go_home(brick, cam, model, args.dps, heights)
+                        except rt.Stop as e:
+                            # delivered: a stall on the way home does not undo that
+                            brick.stop()
+                            print("   (delivered, but could not get home: {})".format(e))
+                            run["home"] = str(e)
                         poses = cam.look_poses(heights=heights)
                         if args.object in poses:
-                            run["placed_off_cm"] = float(np.hypot(*(poses[args.object][:2] - dest)))
-                            print("   DONE: object is {:.1f} cm from the destination marker".format(run["placed_off_cm"]))
+                            run["placed_off_cm"] = float(np.hypot(*(poses[args.object][:2] - dest_marker)))
+                            off = run["placed_off_cm"]
+                            if off <= PLACED_OK_CM:
+                                print("   DONE: object is {:.1f} cm from the destination marker".format(off))
+                            else:
+                                print("   PLACED, BUT {:.1f} cm from the destination marker".format(off))
                     except rt.Stop as e:
                         brick.stop()
                         print("   BLOCKED: {} -- going home".format(e))
                         run["blocked"] = str(e)
-                        move_enc(brick, model.joints, [0.0] * model.n, args.dps)
+                        try:
+                            go_home(brick, cam, model, args.dps, heights, carrying=held)
+                        except rt.Stop as e2:
+                            brick.stop()
+                            print("   (could not get home: {})".format(e2))
             except rt.Stop as e:
                 brick.stop()
                 print("\nSTOPPED: {}".format(e))
@@ -1158,6 +1642,7 @@ def main():
             brick.coast()
     finally:
         cam.close()
+        record["obstacle_log"] = OBSTACLE_LOG
         out.write_text(json.dumps(record, indent=1, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))
         print("Saved {}".format(out.relative_to(ROOT)))
 

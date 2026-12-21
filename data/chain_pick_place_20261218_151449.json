@@ -1,0 +1,67 @@
+{
+ "time": "2026-12-18 15:14:49",
+ "args": {
+  "host": "fe80::2016:53ff:fe4a:97ab%10",
+  "port": 5000,
+  "camera": 0,
+  "object": 31,
+  "dest": 12,
+  "object_height": 11.0,
+  "dps": 30,
+  "grip_duty": 100,
+  "wiggle": 35,
+  "range": [],
+  "speed_p": 1500,
+  "speed_i": 180,
+  "no_avoid": false,
+  "obstacle_height": 12.0,
+  "obstacle_length": 16.5,
+  "obstacle_depth": 3.0,
+  "obstacle_across": false,
+  "link_radius": 2.0,
+  "jaw_cm": 3.0,
+  "object_radius": 2.75,
+  "gripper_width": 8.3,
+  "margin": 2.0,
+  "find_covered": false,
+  "reuse": false,
+  "relearn": false,
+  "sweep_max": 150,
+  "reteach": false,
+  "teach_by_jog": false
+ },
+ "runs": [],
+ "discover": {
+  "turned_by": {
+   "A": {
+    "10": 27.268042519609306,
+    "11": 29.503391579186484,
+    "30": 26.503625363754377
+   },
+   "C": {
+    "10": 43.38758375638713,
+    "11": 18.222473368667398,
+    "30": 6.786202090486913
+   },
+   "D": {
+    "10": 20.406237189219095,
+    "11": 21.785848092128216,
+    "30": 27.190246844245106
+   }
+  },
+  "joints": [
+   "A",
+   "D",
+   "C"
+  ],
+  "markers": [
+   11,
+   30,
+   10
+  ],
+  "still": [],
+  "note": "unsure between joint orders ['A', 'D', 'C'] and ['D', 'A', 'C'] (learning checks it)"
+ },
+ "stopped": "joint D could not get back to home after the range sweep: joint D STALLED on the way to [0.0] (stopped at [4]; most power used: D 100%)",
+ "obstacle_log": []
+}

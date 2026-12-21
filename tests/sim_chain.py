@@ -47,19 +47,26 @@ class FakeArm:
         k = next((k for k, j in enumerate(self.spec) if j["port"] == port), None)
         j = None if k is None else self.spec[k]
         if j is not None:
-            z = self.zero[port]
-            new = min(max(new, j["lim"][0] - z), j["lim"][1] - z)
+            # the LINK hits its stop (lim, where the link is, in motor deg); the motor gets
+            # its half band further, pushing it there, and stalls
+            z, h = self.zero[port], j["slop"] / 2
+            new = min(max(new, j["lim"][0] - z - h), j["lim"][1] - z + h)
         delta = new - self.motor[port]
         self.motor[port] = new
         if j is not None:
-            h = j["slop"] / 2
-            self.link[port] = min(max(self.link[port], new - h), new + h)
+            self.link[port] = self._stop(k, min(max(self.link[port], new - h), new + h))
             if k >= 1 and self.react:
                 pj = self.spec[k - 1]
                 pp, hp = pj["port"], pj["slop"] / 2
                 kick = self.react * delta * j["slope"] / pj["slope"]
-                self.link[pp] = min(max(self.link[pp] - kick, self.motor[pp] - hp), self.motor[pp] + hp)
+                self.link[pp] = self._stop(k - 1, min(max(self.link[pp] - kick, self.motor[pp] - hp),
+                                                      self.motor[pp] + hp))
         return new
+
+    def _stop(self, k, link):
+        j = self.spec[k]
+        z = self.zero[j["port"]]
+        return min(max(link, j["lim"][0] - z), j["lim"][1] - z)
 
     def frames(self):
         """(pivot, heading) of each link, and each marker's pose."""
@@ -81,6 +88,36 @@ class FakeArm:
     def grab(self):
         pv, th = self.frames()[-1]
         return pv + R(th) @ (np.array([self.spec[-1]["L"], 0.0]) + self.tool)
+
+
+class ChainArm(FakeArm):
+    """A fake arm shaped like a LEARNED arm (a ch.Chain: a real arm's own model of itself,
+    e.g. tests/fixtures/dec17), with the play it really has, not what its learning found.
+    play_deg: each joint's whole dead band, motor deg. react: share of a joint's turn that
+    kicks the link before it round (the elbow's motor rides on the shoulder's link). off_deg:
+    how far each link's true zero is from the model's (no model is perfect)."""
+
+    def __init__(self, chain, play_deg, rng=None, react=0.0, off_deg=None):
+        spec = [dict(port=p, slope=float(s), slop=float(b), lim=tuple(map(float, r)), marker_id=int(m))
+                for p, s, b, r, m in zip(chain.joints, chain.slope, play_deg, chain.ranges, chain.markers)]
+        super().__init__(spec, [], base=tuple(chain.base), rng=rng, react=react)
+        self.chain = chain
+        self.off = np.radians(np.zeros(chain.n) if off_deg is None else np.asarray(off_deg, float))
+
+    def q(self):
+        return np.array([j["slope"] * (self.link[j["port"]] + self.zero[j["port"]]) * D
+                         for j in self.spec]) + self.chain.offset + self.off
+
+    def frames(self):
+        q = self.q()
+        return [(np.asarray(pv, float), float(p[2]))
+                for pv, p in zip(self.chain.pivots_world(q), self.chain.link_poses(q))]
+
+    def poses(self):
+        return {int(m): np.asarray(p, float) for m, p in zip(self.chain.markers, self.chain.link_poses(self.q()))}
+
+    def grab(self):
+        return np.asarray(self.chain.grab(self.q()), float)
 
 
 class FakeBrick:
@@ -175,6 +212,17 @@ ARMS = {
          dict(port="B", slope=1.0, off=-0.6, L=13.9, marker_id=10, marker_xy=(8, 0), marker_rot=-0.4,
               lim=(-84, 152), slop=14)], [],
         dict(react=0.35, hide=0.2, stick=0.15, base=(9.0, 32.0))),
+    # Dec 11's arm as learned from its own sweeps: shoulder B with a 20 deg dead band (wider
+    # than one learning step), elbow C 11, wrist D 5; the elbow swings the shoulder round
+    # through its band (27 deg in the real learning sweep, the shoulder's motor still).
+    "3 joints like Dec 11 (B / C / D, 20 deg shoulder band, kick-back)": (
+        [dict(port="B", slope=1.0, off=-1.0, L=19.1, marker_id=30, marker_xy=(10, 1), marker_rot=0.3,
+              lim=(-42, 64), slop=20),
+         dict(port="C", slope=1.0, off=1.8, L=12.7, marker_id=11, marker_xy=(4, 0), marker_rot=-0.8,
+              lim=(-122, 93), slop=11),
+         dict(port="D", slope=1.0, off=-0.5, L=15.0, marker_id=10, marker_xy=(8, 0), marker_rot=0.5,
+              lim=(-151, 100), slop=5)], [],
+        dict(react=0.3, hide=0.1, stick=0.1, base=(18.5, 27.6))),
 }
 
 
@@ -209,9 +257,9 @@ def accuracy(brick, arm, cam, model, ranges, seed, n_targets, label, corrections
     cp.CORRECTIONS = corrections
     errs, refused = [], 0
     g = np.random.default_rng(seed + 1)
+    lo, hi = model.q_bounds()
     for _ in range(n_targets):
-        e = [g.uniform(lo + 5, hi - 5) for lo, hi in ranges]
-        tgt = model.grab(model.q_from_enc(e))
+        tgt = model.grab(g.uniform(lo + 3 * D, hi - 3 * D))
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 cp.go(brick, cam, model, tgt, 30, "t")
@@ -244,6 +292,7 @@ def run(name, spec, spare, opts, seed=0, n_targets=20):
     assert model.markers == [j["marker_id"] for j in spec], model.markers
     assert still == spare, still
     ranges = model.ranges
+    model.last_dir = cp.LAST_DIR          # as main() does: the play is learned from what is seen
     # teach: grab point = where it really is at some pose
     brick.stick, cam.hide = 0.0, 0.0
     cp.move_enc(brick, model.joints, [r[0] * 0.3 + r[1] * 0.7 for r in ranges], 30)
@@ -310,10 +359,17 @@ def true_clearance(arm, links, wall, body):
     grab = arm.grab()           # with the links as given too, not where they are now
     arm.link.update(keep)
     piv = [pv for pv, th in fr]
-    tip = grab + body.jaw_cm * (grab - piv[-1]) / np.linalg.norm(grab - piv[-1])
-    pts = piv + [tip]
-    d = min(float(cp.collide.seg_seg(pts[k], pts[k + 1], wall.a, wall.b)) for k in range(len(pts) - 1))
-    return d - body.link_r - wall.r
+    # the body as built (Dec 17's measurements): links link_r either side to the grab point,
+    # the gripper's bar across the jaws, thin jaws out to the tips
+    seg = lambda a, b: float(cp.collide.seg_seg(a, b, wall.a, wall.b)) - wall.r  # noqa: E731
+    u = (grab - piv[-1]) / np.linalg.norm(grab - piv[-1])
+    v = np.array([-u[1], u[0]])
+    pts = piv + [grab]
+    d = min(seg(pts[k], pts[k + 1]) for k in range(len(pts) - 1)) - body.link_r
+    bar = max(body.grip_r - body.link_r, 0.0) * v
+    d = min(d, seg(grab - bar, grab + bar) - body.link_r)
+    jr = cp.collide.JAW_R
+    return min(d, seg(grab, grab + max(body.jaw_cm - jr, 0.0) * u) - jr)
 
 
 def obstacle_test(name, arm, brick, cam, model, seed, n=12):
@@ -350,6 +406,8 @@ def obstacle_test(name, arm, brick, cam, model, seed, n=12):
         known = {}
         with contextlib.redirect_stdout(io.StringIO()):
             obs = cp.update_obstacles(cam, {}, {0, 1, 2, 3, 31, 12} | set(model.markers), known, args)
+        if not obs:              # put off the table: not an obstacle (update_obstacles)
+            continue
         wall = obs[0]
         if true_clearance(arm, {}, wall, AV["body"]) < 2 or AV["body"].clearance(qg[None], obs)[0] < 2:
             continue

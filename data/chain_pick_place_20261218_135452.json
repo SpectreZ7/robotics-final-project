@@ -1,0 +1,66 @@
+{
+ "time": "2026-12-18 13:54:52",
+ "args": {
+  "host": "fe80::2016:53ff:fe4a:97ab%10",
+  "port": 5000,
+  "camera": 0,
+  "object": 31,
+  "dest": 12,
+  "object_height": 11.0,
+  "dps": 30,
+  "grip_duty": 100,
+  "wiggle": 35,
+  "range": [],
+  "speed_p": 1500,
+  "speed_i": 180,
+  "no_avoid": false,
+  "obstacle_height": 12.0,
+  "obstacle_length": 16.5,
+  "obstacle_depth": 3.0,
+  "obstacle_across": false,
+  "link_radius": 4.3,
+  "jaw_cm": 3.0,
+  "object_radius": 2.75,
+  "gripper_width": 8.3,
+  "margin": 2.0,
+  "find_covered": false,
+  "reuse": false,
+  "relearn": false,
+  "sweep_max": 150,
+  "reteach": false,
+  "teach_by_jog": false
+ },
+ "runs": [],
+ "discover": {
+  "turned_by": {
+   "B": {
+    "10": 13.962417298376371,
+    "11": 19.976845097475806,
+    "30": 47.51173663472548
+   },
+   "C": {
+    "10": 23.0995174066966,
+    "11": 36.82161291787535,
+    "30": 21.397228253125256
+   },
+   "D": {
+    "10": 39.90713728527816,
+    "11": 21.742691007991336,
+    "30": 9.587810776136338
+   }
+  },
+  "joints": [
+   "C",
+   "B",
+   "D"
+  ],
+  "markers": [
+   11,
+   30,
+   10
+  ],
+  "still": [],
+  "note": "unsure between joint orders ['C', 'B', 'D'] and ['C', 'D', 'B'] (learning checks it)"
+ },
+ "obstacle_log": []
+}

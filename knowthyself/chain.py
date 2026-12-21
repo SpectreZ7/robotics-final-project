@@ -175,6 +175,21 @@ def discover(turned_by, min_deg=6.0):
 # ----------------------------------------------------------------------------
 # The model
 # ----------------------------------------------------------------------------
+MISREAD_DEG = 35.0   # a link seen further than this off its motor: the marker was misread
+PLAY_SAMPLES = 8     # play_now(): the latest this many looks each way
+MAX_PLAY_DEG = 20.0  # ... a half band at most this
+MAX_ZERO_DEG = 8.0   # ... the model's zero moved by at most this in a run
+# The ranges stop 10 motor deg short of where the range sweep's motor stalled (lab/
+# robot_test.py MARGIN). A motor may go DRIVE_PAST_DEG of that further, 3 short of the
+# stall, to push its link to the end through the play: plans put a link up to the LEARNED
+# half band from the range's end, and with more play than learning found the motor has to
+# go past the end to get it there. (Dec 17: destination at the shoulder's end, learned
+# +-3.7 deg, real +-10: the motor held at its range end, the bottle stopped 1.5-4 cm short
+# of the marker every time -- by hand it went there easily.)
+DRIVE_PAST_DEG = 7.0
+UNMEASURED_DEG = 145.0   # a range end this far out is the sweep's cap, not a stall: no further
+
+
 class Chain:
     """joints: motor ports, shoulder first. markers: one marker id per link.
     base: joint 0's pivot on the table. pivots[k] (k >= 1): joint k's pivot in link k-1's
@@ -193,6 +208,10 @@ class Chain:
         self.tool = None if tool is None else np.asarray(tool, float)
         self.info = info or {}
         self.stops = [[None, None] for _ in self.joints]   # this run only: where a joint got stuck
+        self.last_dir = {}        # port -> which way its motor last turned (+1/-1); the lab program's own dict
+        self.play_seen = [[] for _ in self.joints]   # this run: (way the link last turned, seen - encoder model)
+        self.play_h = None                            # this run: each half band as seen (rad), once seen both ways
+        self.zero_moved = np.zeros(len(self.joints))  # this run: how far play_now() has moved each zero (rad)
 
     @property
     def n(self):
@@ -206,6 +225,19 @@ class Chain:
             lo2 = lo if slo is None else max(lo, slo)
             hi2 = hi if shi is None else min(hi, shi)
             out.append((lo2, hi2) if lo2 < hi2 else (lo, hi))
+        return out
+
+    def drive_ranges(self):
+        """Where the motors may be sent: usable_ranges, but DRIVE_PAST_DEG further at each
+        end that is where the range sweep stalled (not one blocked this run, not the sweep's
+        cap)."""
+        out = []
+        for (lo, hi), (rlo, rhi) in zip(self.usable_ranges(), self.ranges):
+            if lo == rlo and abs(rlo) < UNMEASURED_DEG:
+                lo -= DRIVE_PAST_DEG
+            if hi == rhi and abs(rhi) < UNMEASURED_DEG:
+                hi += DRIVE_PAST_DEG
+            out.append((lo, hi))
         return out
 
     def block(self, k, enc, direction, margin=3.0):
@@ -223,11 +255,145 @@ class Chain:
     def enc_from_q(self, q):
         return (np.asarray(q, float) - self.offset) / (self.slope * DEG)
 
-    def q_bounds(self):
+    def q_bounds(self, slop=True):
+        """The angles (rad) each link can really be put at. The ranges end where the motor
+        stalled pushing its link against a stop, so the link itself sits the half dead band
+        short of the motor's mid-band angle there; and inside these the link can be put at
+        any angle coming either way (the motor never has to go past its range to take up
+        the slop). slop=False: the motor's own mid-band range.
+        (Dec 11: the shoulder's half band was 10 deg -- the full range promised the reach
+        map's green area and the plans poses the link cannot get to.)"""
         r = self.usable_ranges()
         a = self.q_from_enc([v[0] for v in r])
         b = self.q_from_enc([v[1] for v in r])
-        return np.minimum(a, b), np.maximum(a, b)
+        lo, hi = np.minimum(a, b), np.maximum(a, b)
+        if not slop:
+            return lo, hi
+        h = np.abs(self.half_slop())
+        lo2, hi2 = lo + h, hi - h
+        # with the play the camera has seen (play_now): the link gets to its motor's furthest
+        # (the drive ranges, past the usable ends) less that play -- and never nearer the end
+        # than the learned band put it (Dec 17: learned 3.7, real 10 -- plans to poses at the
+        # shoulder's end that its motor could not push the link to: "would run out of range")
+        hp = getattr(self, "play_h", None)
+        if hp is not None and len(hp) == self.n:
+            d = self.drive_ranges()
+            ad = self.q_from_enc([v[0] for v in d])
+            bd = self.q_from_enc([v[1] for v in d])
+            hp = np.maximum(h, np.asarray(hp, float))
+            lo2 = np.maximum(lo2, np.minimum(ad, bd) + hp)
+            hi2 = np.minimum(hi2, np.maximum(ad, bd) - hp)
+        # The play seen can eat a short joint's whole range (Dec 18: the shoulder's 51 deg
+        # range, 20 deg seen; lo == hi crashed the solver): fall back to the learned band,
+        # then to a sliver round its middle -- never an empty range.
+        ok = lo2 < hi2
+        lo2, hi2 = np.where(ok, lo2, lo + h), np.where(ok, hi2, hi - h)
+        ok = lo2 < hi2
+        mid = (lo + hi) / 2
+        return np.where(ok, lo2, mid - 0.5 * DEG), np.where(ok, hi2, mid + 0.5 * DEG)
+
+    def half_slop(self):
+        """Half each joint's dead band (rad, signed as learned: angle = slope*enc*DEG +
+        offset - h*direction the motor last turned)."""
+        return np.asarray(self.info.get("half_slop_rad") or [0.0] * self.n, float)
+
+    def play_now(self, enc_now, off, unknown=()):
+        """Each joint's half dead band (rad) as the camera has seen it this run (play_seen),
+        the learned band until it has seen both sides; and how far this call moved each
+        joint's zero (rad; the ranges move with it). Records off (seen - encoder model, rad)
+        as a new sample where the encoder has moved since the last."""
+        h0 = np.abs(self.half_slop())
+        if getattr(self, "play_seen", None) is None or len(self.play_seen) != self.n:
+            self.play_seen = [[] for _ in range(self.n)]
+        last = getattr(self, "last_dir", None) or {}
+        h, centre = h0.copy(), np.zeros(self.n)
+        for k in range(self.n):
+            d = last.get(self.joints[k])
+            if d and k not in set(unknown) and abs(off[k]) < MISREAD_DEG * DEG:
+                way = int(np.sign(d * self.slope[k]))       # which way the LINK was pushed
+                seen = self.play_seen[k]
+                if not seen or seen[-1][2] != enc_now[k] or seen[-1][0] != way:
+                    seen.append((way, float(off[k]), float(enc_now[k])))
+                    del seen[:-2 * PLAY_SAMPLES]
+            up = [o for w, o, _ in self.play_seen[k] if w > 0][-PLAY_SAMPLES:]
+            down = [o for w, o, _ in self.play_seen[k] if w < 0][-PLAY_SAMPLES:]
+            if up and down:
+                # half the difference is the play (the zero's error cancels out of it), the
+                # middle how far the zero is out
+                lo, hi = float(np.median(up)), float(np.median(down))
+                h[k] = float(np.clip((hi - lo) / 2, h0[k], MAX_PLAY_DEG * DEG))
+                c = float(np.clip((hi + lo) / 2, -MAX_ZERO_DEG * DEG, MAX_ZERO_DEG * DEG))
+                if len(up) >= 2 and len(down) >= 2 and abs(c) > 1.0 * DEG:
+                    # The zero IS out after --reuse: rezero() puts each link the LEARNED half
+                    # band into its play, and it sits the real one in (Dec 17's shoulder:
+                    # learned 3.7, real ~10: its zero 6 deg out). Uncorrected, every take-up
+                    # that turns a joint round comes up 6 deg short (rehearsal: 4 grabs missed).
+                    # So: put it right -- and the ranges in encoder terms with it, as rezero()
+                    # does: the stops are where they are, only the encoders' reading of them
+                    # was out. (Moved without them, the shoulder's end moved 6 deg inwards and
+                    # today's destination, 0.5 deg inside that end, was refused every time.)
+                    # At most MAX_ZERO_DEG in all this run.
+                    if len(getattr(self, "zero_moved", ())) != self.n:
+                        self.zero_moved = np.zeros(self.n)
+                    done = float(self.zero_moved[k])
+                    step = float(np.clip(c, -MAX_ZERO_DEG * DEG - done, MAX_ZERO_DEG * DEG - done))
+                    self.offset = np.asarray(self.offset, float).copy()
+                    self.offset[k] += step
+                    self.zero_moved[k] += step
+                    d_enc = step / (self.slope[k] * DEG)
+                    lo_r, hi_r = self.ranges[k]
+                    self.ranges[k] = (lo_r - d_enc, hi_r - d_enc)
+                    self.play_seen[k] = [(w, o - step, e) for w, o, e in self.play_seen[k]]
+                    centre[k] = step       # the caller's off was from the old zero
+                if len(up) >= 2 and len(down) >= 2:
+                    if getattr(self, "play_h", None) is None or len(self.play_h) != self.n:
+                        self.play_h = h0.copy()
+                    self.play_h[k] = h[k]
+            elif up or down:
+                # one side only: at least the learned band; halfway to what is seen (the
+                # zero's error is in it too -- coming up short is safe, overshooting is not)
+                a = float(np.median(np.abs(up or down)))
+                h[k] = max(h0[k], 0.5 * (h0[k] + min(a, MAX_PLAY_DEG * DEG)))
+        return h, centre
+
+    def motor_targets(self, enc_now, q_seen, q, still_deg=0.3, unknown=()):
+        """Encoder targets that put the links at q (rad), from where the camera sees them now
+        (q_seen) and the encoders now, the slop taken up: a link turning back the way it came
+        stays put until its motor has crossed the dead band (without this every correction
+        that turns a joint round comes up short -- Dec 11: the shoulder's 20 deg band, and
+        the corrections stalled 2-5 cm off). Where the link sits in its band comes from the
+        camera (seen - encoder model), held to the band. A joint asked to turn under
+        still_deg stays where it is. unknown: joints whose link was NOT seen (its marker
+        hidden): no take-up for them -- taken as already pushing, the link can only lag
+        behind, never jump a whole band at once (sim: 18 deg, the arm 4 cm into the wall)."""
+        enc_now = np.asarray(enc_now, float)
+        dq = np.asarray(q, float) - np.asarray(q_seen, float)
+        h = np.abs(self.half_slop())
+        off = np.asarray(q_seen, float) - self.q_from_enc(enc_now)
+        # The play is not what learning found. Under load, and with the elbow's motor riding
+        # on the shoulder's link and shoving it round, Dec 17's shoulder sat 7-10 deg behind
+        # its motor after turning up and 8-14 ahead after turning down (+-10 round a zero 2
+        # deg out) where its learning said +-3.7; taken up by 3.7, every correction that
+        # turned it round came up short, and near a range end the bottle stopped 4 cm short.
+        # So: from where the camera has seen each link this run, after its motor last turned
+        # up and after it last turned down, half the difference is the play (the most it was
+        # seen off its motor, as tried first, has the zero's error in it too: the sim's took
+        # up 14 deg for 10, every turn-round overshot, and the corrections swung 2.5 <-> 8 cm
+        # and never settled).
+        raw = np.abs(off)
+        h, moved = self.play_now(enc_now, off, unknown)
+        off = off - moved               # off was from the zero before play_now moved it
+        sits = np.clip(off, -h, h)
+        moving = np.abs(dq) > still_deg * DEG
+        # seen VERY far off its motor: a marker misread -- where the link sits is anybody's
+        # guess: no take-up (it may lag, not jump)
+        unknown = set(unknown) | {k for k in range(self.n) if raw[k] > MISREAD_DEG * DEG}
+        # pushing up, the link trails the motor's mid-band angle by h: the motor has the
+        # band's far side to reach first (0 if already pushing that way, 2h from the other)
+        extra = np.where(moving, np.sign(dq) * h + sits, 0.0)
+        for k in unknown:
+            extra[k] = 0.0
+        return enc_now + np.where(moving, dq + extra, 0.0) / (self.slope * DEG)
 
     # forward ---------------------------------------------------------------------
     def link_poses(self, q):
@@ -267,22 +433,22 @@ class Chain:
         return ref + wrap(q - ref)
 
     # inverse -----------------------------------------------------------------------
-    def solve(self, target, q_start, tol_cm=0.3, n_starts=12, rng=0, shift=None, best_effort=False):
-        """Joint angles putting the grab point on target, inside the joint ranges, closest
-        to q_start. shift: how far the links sit from their encoders now (rad), which moves
-        the angles the ranges allow. Returns (q, "") or (None, reason); with best_effort,
-        the closest it can get instead of None, and the reason as a note."""
+    def solve(self, target, q_start, tol_cm=0.3, n_starts=12, rng=0, best_effort=False, bounds=None,
+              weights=None):
+        """Joint angles putting the grab point on target, inside the angles the links can
+        really be put at (q_bounds), closest to q_start. Returns (q, "") or (None, reason);
+        with best_effort, the closest it can get instead of None, and the reason as a note.
+        bounds: (lo, hi) instead of q_bounds()."""
         from scipy.optimize import least_squares
         target = np.asarray(target, float)
-        lo, hi = self.q_bounds()
-        if shift is not None:
-            lo, hi = lo + shift, hi + shift
+        lo, hi = self.q_bounds() if bounds is None else bounds
         eps = 1e-6
         q_start = np.clip(np.asarray(q_start, float), lo + eps, hi - eps)
         reg = 0.05   # cm per rad: picks among equally good answers the one nearest q_start
+        w = np.ones(self.n) if weights is None else np.asarray(weights, float)
 
         def f(q):
-            return np.r_[self.grab(q) - target, reg * (q - q_start)]
+            return np.r_[self.grab(q) - target, reg * w * (q - q_start)]
         g = np.random.default_rng(rng)
         starts = [q_start, (lo + hi) / 2] + [g.uniform(lo, hi) for _ in range(n_starts)]
         good, best, best_q = [], np.inf, None
@@ -303,24 +469,33 @@ class Chain:
         q, why = self.solve(target, self.q_from_enc(enc_now))
         return (None, why) if q is None else (self.enc_from_q(q), "")
 
-    def correction(self, enc_now, poses, aim):
-        """Encoder targets that should put the grab point on aim, starting from the joint
-        angles the camera SEES. Returns (targets, slip_deg, note); slip = seen - encoder model.
-        A hidden link marker (not the last) is taken from its encoder, relative to the link
-        before it. Best effort: if aim is out of reach it goes as close as it can (note says
-        so), rather than not at all."""
+    def correction_q(self, enc_now, poses, aim, fill=None):
+        """Joint angles that should put the grab point on aim, from the joint angles the
+        camera SEES. Returns (q, seen, slip_deg, note), slip = seen - encoder model; q None
+        if the last link's marker is not seen. A hidden link marker (not the last) is taken
+        from its encoder, relative to the link before it. Best effort: if aim is out of reach
+        it goes as close as it can (note says so), rather than not at all."""
         if self.markers[-1] not in poses:
-            return None, None, "marker {} (last link) not seen".format(self.markers[-1])
+            return None, None, None, "marker {} (last link) not seen".format(self.markers[-1])
         model = self.q_from_enc(enc_now)
-        seen = self.q_seen(poses, near=model, fill=model)
+        seen = self.q_seen(poses, near=model, fill=model if fill is None else fill)
         if any(m not in poses for m in self.markers):
             # a hidden link: bend the guess to fit where the last link's marker says the end is
             g = self.grab_seen(poses)
             if np.hypot(*(g - self.grab(seen))) > 0.5:
-                seen, _ = self.solve(g, seen, shift=seen - model, best_effort=True)
-        q, why = self.solve(aim, seen, shift=seen - model, best_effort=True)   # ranges are in ENCODER terms
-        tgt = np.asarray(enc_now, float) + (q - seen) / (self.slope * DEG)
-        return tgt, np.degrees(seen - model), why
+                lo, hi = self.q_bounds(slop=False)
+                h = np.abs(self.half_slop())
+                seen, _ = self.solve(g, seen, best_effort=True, bounds=(lo - h, hi + h))
+        q, why = self.solve(aim, seen, best_effort=True)
+        return q, seen, np.degrees(seen - model), why
+
+    def correction(self, enc_now, poses, aim):
+        """Encoder targets that should put the grab point on aim (correction_q, the slop
+        taken up). Returns (targets, slip_deg, note)."""
+        q, seen, slip, why = self.correction_q(enc_now, poses, aim)
+        if q is None:
+            return None, None, why
+        return self.motor_targets(enc_now, seen, q), slip, why
 
     # saving --------------------------------------------------------------------------
     def save(self, path=None):
@@ -410,6 +585,19 @@ def learn(joints, markers, rows, ranges):
             pivots.append(p)
         centres.append(c)
         a, b, h, _, s = fit_encoder(enc[use, k], dirs[use, k], phi)
+        # gearing and slop from this joint's OWN sweep, the link followed through its dead
+        # band pose by pose (Dec 11: the shoulder's band was ~30 deg, wider than one learning
+        # step, and the other joints' sweeps swung it 27 deg with its motor still -- fitted
+        # from every pose, a straight line made that 7 deg of slop and the gearing 0.86 for
+        # about 1.0; every move then came up short of its band, and the corrections stalled
+        # 2-5 cm off)
+        own = own_sweep(enc, k)
+        if len(own) >= 5:
+            seen = {i: p for i, p in zip(use, phi)}
+            if sum(i in seen for i in own) >= 5:
+                a, b, H, _ = fit_play(enc[own, k], [seen.get(i) for i in own])
+                h = H * np.sign(a)
+                s = np.degrees(wrap(np.unwrap(phi) - (a * enc[use, k] * DEG + b)))
         if np.ptp(enc[use, k]) < 10:
             raise ValueError("motor {} barely turned while learning".format(joints[k]))
         if not 0.05 < abs(a) < 5:
@@ -469,6 +657,57 @@ def fit_encoder(e, d, phi):
         rms = float(np.degrees(np.sqrt(np.mean((a * e * DEG + b - qa) ** 2))))
     s = np.degrees(wrap(qa - (a * e * DEG + b)))     # where the link sat vs the encoder model
     return a, b, h, rms, s
+
+
+def own_sweep(enc, k, home_deg=4.0):
+    """The rows of joint k's own sweep: the longest run, one after another, with every
+    other motor at home (learn_arm sweeps each joint alone, the others at 0)."""
+    n = enc.shape[1]
+    alone = [all(abs(enc[i, j]) <= home_deg for j in range(n) if j != k) for i in range(len(enc))]
+    best, run = [], []
+    for i, ok in enumerate(alone):
+        if ok:
+            run.append(i)
+        else:
+            run = []
+        if len(run) > len(best) or (len(run) == len(best) and run and
+                                     np.ptp(enc[run, k]) > np.ptp(enc[best, k])):
+            best = list(run)
+    return best if len(best) >= 2 and np.ptp(enc[best, k]) >= 10 else []
+
+
+def play(e, a, b, H, q0=None):
+    """Link angle along a sequence of motor positions e (deg) with a dead band: the link
+    stays put until the motor (mid-band angle a*e*DEG + b) comes within H of it, then is
+    pushed along, trailing by H. q0: where the link starts (else mid-band)."""
+    out, q = [], None if q0 is None else float(q0)
+    for v in e:
+        mid = a * v * DEG + b
+        q = mid if q is None else min(max(q, mid - H), mid + H)
+        out.append(q)
+    return np.array(out)
+
+
+def fit_play(e, phi):
+    """Gearing a, offset b and half dead band H (rad) from one joint's sweep, in order;
+    phi: the link angle seen at each pose (None: not seen). The band is followed pose by
+    pose: right after a turn-round the link has not moved yet (a straight line through
+    those poses takes most of the band for gearing). Of bands fitting about as well, the
+    narrowest. Returns (a, b, H, rms deg)."""
+    from scipy.optimize import least_squares
+    e = np.asarray(e, float)
+    ok = np.array([p is not None for p in phi])
+    ph = np.unwrap(np.array([p for p in phi if p is not None], float))
+    a0, b0 = np.polyfit(e[ok] * DEG, ph, 1)
+    q0 = ph[0] if ok[0] else None
+    fits = []
+    for Hd in np.arange(0.0, 30.01, 0.25):
+        H = Hd * DEG
+        r = least_squares(lambda p: play(e, p[0], p[1], H, q0)[ok] - ph, [a0, b0])
+        fits.append((float(np.sqrt(np.mean(r.fun ** 2))), H, r.x))
+    best = min(f[0] for f in fits)
+    rms, H, (a, b) = next(f for f in fits if f[0] <= best + 0.2 * DEG)
+    return float(a), float(b), float(H), float(np.degrees(rms))
 
 
 def learn_best(joints, markers, rows, ranges):

@@ -25,6 +25,16 @@ knowthyself/chain.py     arm with ANY number of joints: discovered by wiggling e
                          from marker poses (position + heading), numerical reach, camera correction
 lab/chain_pick_place.py  pick and place with it (needs one marker per link, any ids < 20)
 tests/sim_chain.py       the same code on fake 2- and 3-joint arms (shuffled ports, gearing, slop)
+tests/rehearse_lab.py    a whole lab session (chain_pick_place's main, Enter pressed for you) on
+                         a fake Dec 11 arm: learn, fetch, box + m + green/amber, wall check.
+                         --show: watch it in a window; --by-hand: put the object, destination
+                         and box down with the mouse yourself (tests/sim_view.py).
+                         --arm dec17: the 2-joint arm of Dec 17 as it learned itself, with the
+                         play it really had; --scene N: Dec 17's failed fetch, N times
+lab/touch_check.py       before fetching: hold the gripper against the box, see whether the
+                         self-model agrees it is touching (nothing moves)
+lab/run_report.py        what happened in the last run, from its record (paste it when asking for help)
+lab/LAB_PLAN.md          the order of things at the lab, and what to do when something fails
 lab/play_check.py        lock the joints, measure the play at the tip by hand (no camera)
 ```
 
@@ -114,3 +124,14 @@ Results from day 1 (fill in):
   from the camera only and correct every move from the SEEN link angles (camera_pick_place,
   tests/sim_pick_place.py: 5.4 cm -> 0.4 cm median on a fake arm with this slop). Fix in hardware:
   find where the play is (motor held, wiggle each link by hand) and stop the arm dragging on the cloth.
+- Slop, Dec 11 (3-joint arm B / C / D, learning poses of the 16:20 and 17:06 runs): dead bands of
+  **~20 deg (shoulder B), ~11 (elbow C), ~4-9 (wrist D)**; the elbow's own sweep swung the shoulder
+  27 deg with B's motor still. The learning step (a quarter of the range, ~26 motor deg for B) is
+  narrower than B's band, so right after each turn-round the link had not moved yet; fitted with a
+  straight line through every pose (the other joints' sweeps too), B came out at 7 deg of slop and
+  0.86 gearing instead of 20 and ~1.0. Every move then came up short by most of the band (first
+  moves 4-10 cm off, corrections stalling 2-5 cm off) and the reach map promised shoulder angles
+  10 deg past the stop. Now: each joint's gearing and band come from its own sweep, the link
+  followed through the band pose by pose (chain.fit_play); the link's range is the motor's range
+  less half the band at each end; every move takes up the band from where the camera sees the link
+  sit in it (Chain.motor_targets).

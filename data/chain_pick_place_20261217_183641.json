@@ -1,0 +1,70 @@
+{
+ "time": "2026-12-17 18:36:41",
+ "args": {
+  "host": "fe80::2016:53ff:fe4a:97ab%10",
+  "port": 5000,
+  "camera": 0,
+  "object": 31,
+  "dest": 12,
+  "object_height": 11.0,
+  "dps": 30,
+  "grip_duty": 70,
+  "wiggle": 35,
+  "range": [],
+  "speed_p": 1500,
+  "speed_i": 180,
+  "no_avoid": false,
+  "obstacle_height": 12.0,
+  "obstacle_length": 16.5,
+  "obstacle_depth": 3.0,
+  "obstacle_across": false,
+  "link_radius": 3.5,
+  "jaw_cm": 3.0,
+  "object_radius": 3.5,
+  "margin": 1.5,
+  "find_covered": false,
+  "reuse": true,
+  "relearn": false,
+  "sweep_max": 150,
+  "reteach": false,
+  "teach_by_jog": false
+ },
+ "runs": [],
+ "discover": {
+  "turned_by": {
+   "B": {
+    "10": 34.008192137843,
+    "11": 35.198530722630714,
+    "20": 0.0822949992909511,
+    "23": 0.0,
+    "30": 47.557492218580386
+   },
+   "C": {
+    "10": 0.28492962642048003,
+    "11": 32.54147972212887,
+    "20": 33.61832640935641,
+    "23": 28.72864845782537,
+    "30": 25.745675173159267
+   },
+   "D": {
+    "10": 56.27571555989242,
+    "11": 6.441509495749032,
+    "30": 1.4183509073248013
+   }
+  },
+  "joints": [
+   "C",
+   "B",
+   "D"
+  ],
+  "markers": [
+   20,
+   30,
+   10
+  ],
+  "still": [],
+  "note": ""
+ },
+ "stopped": "could not learn the shape: joint 1 (motor C): its markers were seen in only 0 poses",
+ "obstacle_log": []
+}

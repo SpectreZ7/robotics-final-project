@@ -22,9 +22,12 @@ ARM_COLOURS = [(60, 200, 60), (230, 140, 30), (200, 60, 200), (30, 200, 230), (9
 
 
 def tool_of(chain):
+    """The grab point: the gripper's own (config/grab_point.json) when there is one -- an
+    arm's saved model may hold an older copy."""
     from knowthyself import chain as ch
-    if chain.tool is None:
-        chain.tool = ch.saved_tool(chain.markers)
+    t = ch.saved_tool(chain.markers)
+    if t is not None:
+        chain.tool = t
     return chain.tool
 
 
@@ -52,7 +55,7 @@ class Region:
     masks: {"reach": every grab point inside the ranges, "clear": the part reachable,
     clear of the obstacles, from q_now (only with obstacles)}."""
 
-    def __init__(self, chain, obstacles=(), q_now=None, body=None, margin=1.5, cell_cm=0.5, pad_cm=5.0):
+    def __init__(self, chain, obstacles=(), q_now=None, body=None, margin=1.5, cell_cm=0.5, pad_cm=5.0, dest=None):
         t0 = time.time()
         self.chain = chain
         tool_of(chain)
@@ -66,41 +69,56 @@ class Region:
         self.shape = tuple(int(np.ceil(v)) + 1 for v in ((self.hi_cm - self.lo_cm) / self.cell)[::-1])  # rows, cols
         self.masks = {"reach": self._raster(G, len(lo))}
         self.obstacles = list(obstacles)
+        self.dest = None if dest is None else np.asarray(dest, float)
+        self.dest_reachable = None
         if self.obstacles:
-            free = self._clear_points(chain, body, q_now, margin)
+            free = self._clear_points(chain, body, q_now, margin, self.dest)
             clear = self._raster(free, len(lo)) & self.masks["reach"]
-            # within a cm of the clear part is the same part (the two are sampled
-            # differently; else a thin "blocked" fringe runs round all of it)
-            k = int(round(2.0 / self.cell)) | 1
+            # within half a cm of the clear part is the same part (the two are sampled
+            # differently; else a thin "blocked" fringe runs round all of it -- a whole cm
+            # promised spots by the box the planner then refused)
+            k = int(round(1.0 / self.cell)) | 1
             near = cv2.dilate(clear.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
             self.masks["clear"] = clear | (near & self.masks["reach"])
         self.area = {k: float(m.sum()) * self.cell ** 2 for k, m in self.masks.items()}
         self.seconds = time.time() - t0
 
-    def _clear_points(self, chain, body, q_now, margin):
+    def _clear_points(self, chain, body, q_now, margin, dest=None):
         """Grab points of the poses clear of the obstacles that the arm can get to from
-        q_now without leaving clear poses (the same grid the planner searches)."""
+        q_now without leaving clear poses (the same grid the planner searches). With dest:
+        only those from which it can also carry the object on to dest, clear all the way
+        (Dec 11: the object put in the green area, and the fetch refused -- no way round
+        to the destination carrying it)."""
         lo, hi = collide.bounds(chain)
         grid = collide.Grid(body, self.obstacles, lo, hi, margin, False, res_deg=2.0)
         if q_now is None:
             ok = grid.free
         else:
-            start = grid.cell(q_now)
-            if not grid.free[start]:       # right by the obstacle now: from the nearest clear pose
-                cells = np.argwhere(grid.free)
-                if not len(cells):
-                    return np.zeros((0, 2))
-                Qc = np.array([grid.q(tuple(c)) for c in cells])
-                start = tuple(cells[np.argmin(np.abs(Qc - q_now).sum(1))])
-            ok = grid.reachable_from(start)
+            # the free part it can get into from where it is (through its funnel, if it is
+            # right by the box now), and the poses by the box a plan can get to from there.
+            # (Dec 11: anything within 25 deg of the free part counted, over the box or not:
+            # green places the planner then had "no way round" to.)
+            ok = grid.into(grid.out_of([grid.cell(q_now)]))
+        carry_ok = None
+        if dest is not None:
+            # carrying it: the same grid's poses, the object in the jaws. From the object the
+            # arm must get into the same free part as some way of putting it on dest can
+            cg = collide.Grid(body, self.obstacles, lo, hi, margin, True, res_deg=2.0)
+            goals = collide.goal_poses(chain, dest, (lo + hi) / 2 if q_now is None else q_now)
+            part = cg.out_of([cg.cell(q) for q in goals])
+            self.dest_reachable = bool(part.any())
+            carry_ok = cg.into(part)
+            ok = ok & carry_ok
         Q = grid.Q[ok.reshape(-1)]
         # fill in between the grid's poses (it is coarse for 3 joints): a few nudged copies
         # of each, kept only if they are clear too
         g = np.random.default_rng(0)
         extra = [Q + g.uniform(-0.5, 0.5, Q.shape) * grid.step for _ in range(3)]
         Qx = np.clip(np.concatenate([Q] + extra), lo, hi)
-        Qx = Qx[body.clearance(Qx, self.obstacles) >= margin]
-        return body.points(Qx)[:, chain.n]
+        keep = body.clearance(Qx, self.obstacles) >= (margin if q_now is None else collide.GOAL_MIN_CM)
+        if carry_ok is not None:
+            keep &= body.clearance(Qx, self.obstacles, True) >= collide.GOAL_MIN_CM
+        return body.points(Qx[keep])[:, chain.n]
 
     def _raster(self, G, n):
         m = np.zeros(self.shape, np.uint8)
@@ -146,11 +164,15 @@ def overlay(region, planes, size=(1280, 720), height_cm=0.0):
 
 
 def legend(region):
-    lines = ["{}: the object can go anywhere green ({:.0f} cm2)".format(
-        describe(region.chain), region.area.get("clear", region.area["reach"]))]
+    to_dest = region.dest is not None and "clear" in region.masks
+    lines = ["{}: the object can go anywhere green{} ({:.0f} cm2)".format(
+        describe(region.chain), " (and I can carry it on to the destination from there)" if to_dest else "",
+        region.area.get("clear", region.area["reach"]))]
+    if to_dest and region.dest_reachable is False:
+        lines.append("the DESTINATION is not clear of the obstacle (carrying the object): move one of them")
     if "clear" in region.masks:
-        lines.append("amber: in reach, but not clear of the obstacle from here ({:.0f} cm2)".format(
-            region.area["reach"] - region.area["clear"]))
+        lines.append("amber: in reach, but not clear of the obstacle from here{} ({:.0f} cm2)".format(
+            " or on to the destination" if to_dest else "", region.area["reach"] - region.area["clear"]))
     return lines
 
 
