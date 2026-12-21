@@ -22,6 +22,7 @@ import math
 import os
 import subprocess
 import textwrap
+import threading
 import time
 from pathlib import Path
 
@@ -54,7 +55,10 @@ class Scene:
         """Table-frame z (cm) of a point h_cm above the table."""
         return self.sign * h_cm
 
-    def show(self, joints, text="", markers=(), text_at_cm=None):
+    def show(self, joints, text="", markers=(), text_at_cm=None, view=None):
+        """view: {"center_cm": [x, y], "zoom": z} -- the table point to put in the middle of
+        RViz and how much closer (rviz/live_view.py moves the table towards the camera; the
+        title stays put). None: the whole table."""
         self.seq += 1
         text = "\n".join(textwrap.fill(part, TEXT_WIDTH) for part in text.split("\n")) if text else ""
         d = {"format": FORMAT, "seq": self.seq, "time": time.time(), "urdf": self.urdf,
@@ -62,7 +66,12 @@ class Scene:
              "line_dir": -self.sign, "markers": list(markers)}
         if text_at_cm is not None:
             d["text_at_cm"] = list(text_at_cm)
-        tmp = self.path.with_suffix(".tmp")
+        if view is not None:
+            d["view"] = {"center_cm": [float(v) for v in view["center_cm"]], "zoom": float(view["zoom"])}
+        # a temporary file of this writer's own: two writers at once (a run with --rviz and a
+        # replay, say) then only take turns on the screen -- with one shared name, one's
+        # rename found the file already moved by the other, and its mirror switched off
+        tmp = self.path.with_name("{}.{}.{}.tmp".format(self.path.stem, os.getpid(), threading.get_ident()))
         tmp.write_text(json.dumps(d))
         os.replace(tmp, self.path)          # the viewer never sees a half-written file
 

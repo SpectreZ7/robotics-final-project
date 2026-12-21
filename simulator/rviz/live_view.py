@@ -34,6 +34,24 @@ CM = 0.01
 CHAR_W, SPACE_W, LINE_H = 0.42, 0.45, 1.5   # text layout, in units of the text height
 
 
+def text_w(word):
+    """Width of a word in text heights: RViz's font is proportional, so capitals and
+    digits take more room than lower case, and i l . , ( ) less."""
+    w = 0.0
+    for c in word:
+        if c in "il.,:;!|'`()[]{}":
+            w += 0.28
+        elif c in "mwMW":
+            w += 0.7
+        elif c.isupper():
+            w += 0.56
+        elif c.isdigit():
+            w += 0.48
+        else:
+            w += CHAR_W
+    return w
+
+
 # ---------------------------------------------------------------------------------------
 # quaternions (x, y, z, w)
 # ---------------------------------------------------------------------------------------
@@ -76,6 +94,19 @@ def parse_joints(urdf):
     return out
 
 
+# The camera (rviz/live_view.rviz: perspective, straight down) looks at VIEW_FOCAL (world, m)
+# from VIEW_DISTANCE above. A scene's "view" {"center_cm", "zoom"} is shown by moving the
+# table frame: that table point under the camera, and the table raised towards it
+# (zoom = VIEW_DISTANCE / distance left), eased over a second or so. The title hangs off
+# "table_home" (the table where it is without zoom), so it stays where it is.
+VIEW_FOCAL = (0.40, -0.28)
+VIEW_DISTANCE = 1.11
+HOME_VIEW = (40.0, 28.0, 1.0)        # table cm under the camera, zoom: the whole table
+VIEW_EASE = 0.5                      # of the way to the scene's view each tick (20 a second): only smooths
+                                     # between scene writes (the mirror eases the view itself and places
+                                     # its labels for the view it sends)
+
+
 class LiveView(Node):
     def __init__(self, scene_path):
         super().__init__("ev3_live_view")
@@ -90,6 +121,8 @@ class LiveView(Node):
         self.joints_def = []
         self.joints = {}
         self.markers_key = None
+        self.view_target = list(HOME_VIEW)
+        self.view_now = list(HOME_VIEW)
         self.create_timer(0.05, self.tick)
         self.get_logger().info("watching {}".format(self.path))
 
@@ -120,6 +153,9 @@ class LiveView(Node):
                 self.get_logger().info("new arm: {} joints".format(
                     sum(j["type"] != "fixed" for j in self.joints_def)))
         self.joints = scene.get("joints") or {}
+        v = scene.get("view")
+        self.view_target = ([float(v["center_cm"][0]), float(v["center_cm"][1]), max(1.0, min(4.0, float(v["zoom"])))]
+                            if v else list(HOME_VIEW))
         key = json.dumps([scene.get("markers"), scene.get("text")], sort_keys=True)
         if key != self.markers_key:
             self.markers_key = key
@@ -140,6 +176,8 @@ class LiveView(Node):
             elif j["type"] == "prismatic":
                 d = float(self.joints.get(j["name"], 0.0))
                 xyz = [xyz[i] + j["axis"][i] * d for i in range(3)]   # (axis in the parent frame: good enough here)
+            if j["name"] == "world_to_table":     # the zoom: the table moved under the camera
+                xyz = self.table_xyz(xyz, j["rpy"][0])
             t = TransformStamped()
             t.header.stamp = now
             t.header.frame_id, t.child_frame_id = j["parent"], j["child"]
@@ -147,6 +185,12 @@ class LiveView(Node):
             (t.transform.rotation.x, t.transform.rotation.y,
              t.transform.rotation.z, t.transform.rotation.w) = q
             tfs.append(t)
+        home = TransformStamped()                 # the table without zoom: the title hangs off it
+        home.header.stamp = now
+        home.header.frame_id, home.child_frame_id = "world", "table_home"
+        (home.transform.rotation.x, home.transform.rotation.y,
+         home.transform.rotation.z, home.transform.rotation.w) = q_rpy(math.pi, 0.0, 0.0)
+        tfs.append(home)
         self.tf.sendTransform(tfs)
         js = JointState()
         js.header.stamp = now
@@ -154,6 +198,14 @@ class LiveView(Node):
         js.name = movable
         js.position = [float(self.joints.get(n, 0.0)) for n in movable]
         self.pub_js.publish(js)
+
+    def table_xyz(self, xyz, roll):
+        """world_to_table's translation for the view (eased towards the scene's): table point
+        (cx, cy) under the camera, the table raised so it looks `zoom` times bigger."""
+        self.view_now = [a + VIEW_EASE * (b - a) for a, b in zip(self.view_now, self.view_target)]
+        cx, cy, z = self.view_now
+        return [VIEW_FOCAL[0] - cx * CM + xyz[0], VIEW_FOCAL[1] - math.cos(roll) * cy * CM + xyz[1],
+                VIEW_DISTANCE * (1.0 - 1.0 / z) + xyz[2]]
 
     @staticmethod
     def split_text(specs, line_dir):
@@ -166,21 +218,21 @@ class LiveView(Node):
                 out.append(s)
                 continue
             size = float(s.get("size_cm", 0.5))
-            cw, gap = CHAR_W * size, SPACE_W * size
+            gap = SPACE_W * size
             x0, y0 = s["points_cm"][0][0], s["points_cm"][0][1]
             z = s["points_cm"][0][2] if len(s["points_cm"][0]) > 2 else 0.0
             lines = s["text"].split("\n")
             for li, line in enumerate(lines):
                 words = line.split()
-                width = sum(len(w) for w in words) * cw + gap * max(0, len(words) - 1)
+                width = sum(text_w(w) for w in words) * size + gap * max(0, len(words) - 1)
                 x = x0 - width / 2
                 y = y0 + line_dir * size * LINE_H * (li - (len(lines) - 1) / 2)
                 for w in words:
                     t = dict(s)
                     t["text"] = w
-                    t["points_cm"] = [[x + len(w) * cw / 2, y, z]]
+                    t["points_cm"] = [[x + text_w(w) * size / 2, y, z]]
                     out.append(t)
-                    x += len(w) * cw + gap
+                    x += text_w(w) * size + gap
         return out
 
     def marker_array(self, scene):
@@ -191,7 +243,8 @@ class LiveView(Node):
         now = self.get_clock().now().to_msg()
         specs = list(scene.get("markers") or [])
         if scene.get("text"):
-            specs.append({"type": "text", "ns": "stage", "points_cm": [scene.get("text_at_cm", [40, -5, -12])],
+            specs.append({"type": "text", "ns": "stage", "frame": "table_home",
+                          "points_cm": [scene.get("text_at_cm", [40, -5, -12])],
                           "text": scene["text"], "size_cm": 2.3, "color": [1, 1, 1, 1]})
         specs = self.split_text(specs, float(scene.get("line_dir", 1.0)))
         types = {"line_strip": Marker.LINE_STRIP, "line_list": Marker.LINE_LIST, "points": Marker.SPHERE_LIST,

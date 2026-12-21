@@ -1,17 +1,16 @@
-Panels:
-- Class: rviz_common/Displays
-  Name: Displays
+Panels: []    # no side panel: the whole window is the view (Panels > Displays brings it back)
 Visualization Manager:
   Class: ''
   Displays:
   - Class: rviz_default_plugins/Grid
     Name: Grid (5 cm)
     Enabled: true
+    Reference Frame: table
     Cell Size: 0.05
     Plane Cell Count: 20
     Offset:
       X: 0.4
-      Y: -0.3
+      Y: 0.3
       Z: 0
   - Class: rviz_default_plugins/RobotModel
     Name: Arm
@@ -41,11 +40,21 @@ Visualization Manager:
     Background Color: 48; 48; 48
   Views:
     Current:
-      Class: rviz_default_plugins/TopDownOrtho
+      # perspective, straight down, as the camera sees the table: live_view.py zooms by
+      # moving the table towards it (VIEW_FOCAL / VIEW_DISTANCE there must match)
+      Class: rviz_default_plugins/Orbit
       Name: Top view (as the camera sees the table)
-      Scale: 600
-      X: 0.40
-      Y: -0.28
+      Distance: 1.11
+      Focal Point:
+        X: 0.40
+        Y: -0.28
+        Z: 0
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.01
+      Near Clip Distance: 0.01
+      Pitch: 1.5697963
+      Yaw: 4.712389
+      Target Frame: <Fixed Frame>
 Window Geometry:
   Width: 1500
   Height: 950

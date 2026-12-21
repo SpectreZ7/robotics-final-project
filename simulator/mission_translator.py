@@ -32,7 +32,8 @@ A mission does not depend on the arm's layout: use point goals and "home" and it
     {"name": "wall", "type": "markers", "markers": [{"id": 21, "xy_cm": [43, 57], "heading_deg": 90}],
                      "length_cm": 16.5, "depth_cm": 3, "height_cm": 12, "across": false}
   ],
-  "body": {"link_radius_cm": 3.5, "jaw_cm": 3.0}   (optional: the arm's width for the planner)
+  "body": {"link_radius_cm": 4.3, "jaw_cm": 3.0, "gripper_width_cm": 8.3}   (optional: the arm's
+                                     width for the planner; chain_pick_place's defaults)
 }
 
 A goal is {"point_cm": [x, y]} (where the GRAB POINT must go), {"home": true} (every joint at
@@ -230,9 +231,10 @@ def load_mission(path, obstacle_files=()):
     body = data.get("body") or {}
     if body:
         try:
-            mission["body"] = {k: float(body[k]) for k in ("link_radius_cm", "jaw_cm") if k in body}
+            mission["body"] = {k: float(body[k]) for k in ("link_radius_cm", "jaw_cm", "gripper_width_cm")
+                               if k in body}
         except (TypeError, ValueError):
-            raise MissionError("{}: body: link_radius_cm and jaw_cm are numbers (cm)".format(where))
+            raise MissionError("{}: body: link_radius_cm, jaw_cm and gripper_width_cm are numbers (cm)".format(where))
     if mission["padding_cm"] < 0 or mission["dps"] <= 0 or mission["object_radius_cm"] < 0:
         raise MissionError("{}: padding_cm and object radius must be >= 0, dps > 0".format(where))
     return mission

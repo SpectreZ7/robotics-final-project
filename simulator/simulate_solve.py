@@ -648,7 +648,7 @@ def main():
            "steps": result["steps"]}
     if solver.name == "collide":
         sol["body"] = {"link_radius_cm": solver.body.link_r, "jaw_cm": solver.body.jaw_cm,
-                       "object_radius_cm": solver.body.object_r}
+                       "object_radius_cm": solver.body.object_r, "gripper_width_cm": 2 * solver.body.grip_r}
     out = Path(args.output) if args.output else SOLUTIONS / "solution_{}.json".format(stamp)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(sol, indent=1))

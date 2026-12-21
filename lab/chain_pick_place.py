@@ -45,16 +45,27 @@ window saves it; m at the prompt looks again and redraws it (after moving the bo
 destination). Obstacle changes go in the run's record (obstacle_log).
 lab/reach_map.py shows the same for every arm learned so far, side by side.
 Ctrl-C brakes everything. Results: data/chain_pick_place_<time>.json.
+--rviz (or EV3_RVIZ=1; --no-rviz overrides it): RViz follows the run as it happens
+(simulator/rviz_mirror.py: the calibration step by step, the plan before the arm moves, the arm
+as it moves). Off by default; it only watches and never talks to the brick or the camera.
+--simulate (or EV3_SIMULATE=1; --no-simulate overrides it): before each fetch, the whole fetch
+(pick, carry to the destination, home) is first simulated with the arm just learned and the
+obstacles seen (simulator/sim_gate.py, the simulator with this script's own planner, body and
+margin), and played in RViz if --rviz is on. The real arm moves only if the simulation finishes
+without a collision; otherwise the fetch is refused, saying why. It can only stop a fetch,
+never change how the arm moves.
 """
 import argparse
 import json
 import math
+import os
 import sys
 import threading
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SIMULATOR = Path(__file__).resolve().parents[1] / "simulator"   # --rviz / --simulate (not moved with ROOT)
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "lab"))
 from knowthyself import vision  # noqa: E402  (before cv2: sets a camera option)
@@ -70,6 +81,24 @@ import camera_pick_place as cpp  # noqa: E402  (Camera window, constants)
 
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
+
+
+class _NoMirror:
+    """Without --rviz: every RV.post() does nothing."""
+    def post(self, kind, **data):
+        pass
+
+    def close(self):
+        pass
+
+    def wait_played(self, timeout=None):
+        pass
+
+
+# --rviz: RViz follows the run (simulator/rviz_mirror.py). It only gets values this script
+# already has (encoders read, camera poses, results) and never talks to the brick or the
+# camera, so the arm moves exactly as without it.
+RV = _NoMirror()
 
 APPROACH_CM = 6.0
 GOOD_CM = 1.0
@@ -297,6 +326,7 @@ class PoseCamera(cpp.Camera):
 
 def encoders(brick, joints):
     pos = brick.positions(joints)
+    RV.post("enc", enc={p: pos[p] for p in joints})
     return [pos[p] for p in joints]
 
 
@@ -315,7 +345,10 @@ def move_enc(brick, joints, target, dps, ranges=None):
     last_gap = max(abs(t - n) for t, n in zip(target, encoders(brick, joints)))
     for attempt in range(RETRIES + 1):
         try:
-            return rt.move_joints(brick, joints, target, dps)
+            done = rt.move_joints(brick, joints, target, dps)
+            # (--rviz) where the move ended: move_joints has just read it, no extra brick call
+            RV.post("enc", enc={p: float(v) for p, v in zip(joints, done[0])})
+            return done
         except rt.Stop:
             gap = max(abs(t - n) for t, n in zip(target, encoders(brick, joints)))
             if attempt == RETRIES or last_gap - gap < PROGRESS_DEG:
@@ -337,15 +370,21 @@ def discover_arm(brick, cam, ports, dps, wiggle, skip_ids, record=None):
     as far, while a link BEFORE it only gets kicked round inside its slop either way."""
     turned_by = {}
     for p in ports:
+        RV.post("discover_start", port=p, wiggle=wiggle)
         looks = [cam.look_poses()]
         start = encoders(brick, [p])[0]
+        look_enc = [start]       # (--rviz) where the motor was sent for each look
         for d in (1, -1):
             try:
                 move_enc(brick, [p], [start + d * wiggle], dps)
                 looks.append(cam.look_poses())
+                look_enc.append(start + d * wiggle)
             except rt.Stop:
                 brick.stop()
         move_enc(brick, [p], [start], dps)
+        RV.post("discover_looks", port=p, enc=[float(e) for e in look_enc], wiggle=float(wiggle),
+                looks=[{int(i): [float(v) for v in pose[:3]] for i, pose in lk.items() if i not in skip_ids}
+                       for lk in looks])
         went = len(looks) > 1
         if not went:
             # Dec 18: the shoulder (D) jammed after a rewire; it was taken for "not a joint"
@@ -359,6 +398,7 @@ def discover_arm(brick, cam, ports, dps, wiggle, skip_ids, record=None):
         for i in set().union(*looks) - set(skip_ids):
             turned_by[p][i] = next((ch.turned(a, b)[i] for a, b in pairs if i in a and i in b), None)
         seen = {i: v for i, v in turned_by[p].items() if v is not None}
+        RV.post("discover_motor", port=p, turned=dict(seen))
         hidden = sorted(i for i, v in turned_by[p].items() if v is None)
         print("   motor {}: {}{}".format(p, "blocked both ways" if not went else
                                         "markers turned " + ", ".join("{} {:.0f} deg".format(i, v) for i, v in sorted(seen.items())),
@@ -407,8 +447,10 @@ def sweep(brick, port, direction):
 def measure_ranges(brick, joints, given):
     out = []
     for p in joints:
+        RV.post("range_start", port=p)
         if p in given:
             out.append(given[p])
+            RV.post("range", port=p, used=list(given[p]), given=True)
             print("   {}: {:+.0f} .. {:+.0f} (given)".format(p, *given[p]))
             continue
         lo, lo_hit = sweep(brick, p, -1)
@@ -419,6 +461,7 @@ def measure_ranges(brick, joints, given):
         print("   {}: stopped at {:+d}{} / {:+d}{} -> uses {:+.0f} .. {:+.0f}".format(
             p, lo, " (limit{})".format(pw(-1)) if lo_hit else "", hi, " (limit{})".format(pw(1)) if hi_hit else "", *r))
         out.append(tuple(float(v) for v in r))
+        RV.post("range", port=p, lo=float(lo), hi=float(hi), lo_hit=lo_hit, hi_hit=hi_hit, used=[float(v) for v in r])
     return out
 
 
@@ -429,6 +472,7 @@ def learn_arm(brick, cam, joints, markers, ranges, dps, n_poses=LEARN_POSES):
     ranges = [list(r) for r in ranges]
     last_dir = [0] * len(joints)
     for k, p in enumerate(joints):
+        RV.post("learn_joint", k=k, port=p)
         lo, hi = ranges[k]
         up = np.linspace(lo, hi, n_poses)
         down = up[:-1][::-1]      # same spots coming back: full steps, so the link turns back too
@@ -461,6 +505,7 @@ def learn_arm(brick, cam, joints, markers, ranges, dps, n_poses=LEARN_POSES):
             poses = cam.look_poses()
             enc = encoders(brick, joints)
             rows.append((enc, {m: poses[m] for m in markers if m in poses}, list(last_dir)))
+            RV.post("learn_pose", i=len(rows), seen={m: list(poses[m][:2]) for m in markers if m in poses})
             hidden = [m for m in markers if m not in poses]
             under = sorted(set(getattr(cam, "covered", ())) & set(markers))
             print("   {}{}{}".format(rt.pose_str(joints, enc), "   NOT SEEN: {}".format(hidden) if hidden else "",
@@ -793,6 +838,7 @@ def update_obstacles(cam, heights, not_obstacles, known, args):
     AVOID["obstacles"] = obs
     cam.obstacle_h = args.obstacle_height
     cam.obstacles = obs
+    RV.post("obstacles", obstacles=[(o.a.tolist(), o.b.tolist(), o.r, list(o.ids)) for o in obs])
     return obs
 
 
@@ -808,6 +854,9 @@ def clear_way(cam, brick, model, obj, dest, heights):
     p2, why = collide.plan(body, obs, p1[-1], dest, margin, True)
     if p2 is None:
         return [("destination (carrying the object)", why)]
+    RV.post("plan", legs=[[q.tolist() for q in p1], [q.tolist() for q in p2]],
+            text="clear of the obstacle: {} waypoint(s) to the object, {} on to the destination".format(
+                len(p1) - 2, len(p2) - 2))
     print("   clear of the obstacle: {} waypoint(s) to the object, {} on to the destination".format(
         len(p1) - 2, len(p2) - 2))
     return []
@@ -847,6 +896,7 @@ class ReachView:
                 return
             self.region = region
             self.cam.set_reach(region)
+            RV.post("reach", region=region)
             stem = ROOT / "data" / "reach_{}_{}".format("-".join(map(str, model.markers)), time.strftime("%Y%m%d_%H%M%S"))
             try:
                 time.sleep(0.2)
@@ -871,6 +921,50 @@ def enc_guess(model, enc):
     deg (sim: into the wall)."""
     d = np.array([LAST_DIR.get(p, 0) for p in model.joints], float)
     return model.q_from_enc(enc) - model.half_slop() * d
+
+
+def rviz_snapshot(model):
+    """The learned arm for --rviz (a copy: the run keeps changing its own)."""
+    if isinstance(RV, _NoMirror):
+        return None
+    try:
+        import rviz_mirror
+        return rviz_mirror.snapshot(model)
+    except Exception:
+        return None
+
+
+def simulate_first(brick, model, obj, dest, args, run):
+    """--simulate: the whole fetch in the simulator before the arm moves (simulator/sim_gate.py),
+    played in RViz with --rviz. [] if it finishes without a collision, else [("simulation", why)].
+    Only reads the encoders: it never moves the arm. If the simulation itself fails, the
+    fetch is refused too (the arm goes only on a clean simulation)."""
+    play_speed = 2.0
+    try:
+        if str(SIMULATOR) not in sys.path:
+            sys.path.append(str(SIMULATOR))
+        import rviz_mirror
+        import sim_gate
+        play_speed = rviz_mirror.PLAY_SPEED
+        arm = rviz_mirror.arm_from(rviz_mirror.snapshot(model))
+        enc = encoders(brick, model.joints)
+        obs = [] if args.no_avoid else [(o.a.tolist(), o.b.tolist(), o.r, list(o.ids)) for o in AVOID["obstacles"]]
+        print("   simulating the fetch first (pick, carry to the destination, home) ...")
+        v = sim_gate.check(arm, enc, obj, dest, obs, args.margin, args.object_radius, args.link_radius,
+                           args.jaw_cm, args.dps, gripper_width=getattr(args, "gripper_width", None))
+    except Exception as e:
+        why = "the simulation could not run ({}: {})".format(type(e).__name__, e)
+        v = {"ok": False, "verdict": "REFUSED: " + why, "reason": why, "report": [], "steps": [],
+             "duration_s": 0.0, "closest_cm": None, "solution": None}
+    for line in v["report"]:
+        print("     " + line)
+    saved = " (saved as {})".format(os.path.relpath(v["solution"], SIMULATOR.parent)) if v.get("solution") else ""
+    print("   simulation: {}{}".format(v["verdict"], saved))
+    run["simulation"] = {"ok": v["ok"], "verdict": v["verdict"], "duration_s": v["duration_s"],
+                         "closest_cm": v["closest_cm"], "solution": str(v["solution"]) if v.get("solution") else None}
+    RV.post("simulate", steps=v["steps"], verdict=v["verdict"], ok=v["ok"])
+    RV.wait_played(timeout=v["duration_s"] / play_speed + 10.0)
+    return [] if v["ok"] else [("simulation", v["reason"] or v["verdict"])]
 
 
 def seen_q(model, poses, enc):
@@ -1083,6 +1177,8 @@ def travel(brick, cam, model, target, dps, label, carrying, heights, goal_q=None
         path, why = collide.plan(body, obs, q, target, margin, carrying, goal_q=goal_q)
         if path is None:
             raise rt.Stop("{}: {}".format(label, why))
+        RV.post("plan", legs=[[q.tolist() for q in path]], label=label,
+                text="{}: {} waypoint(s){}".format(label, len(path) - 2, ", carrying" if carrying else ""))
         if len(path) > 2:
             print("   {}: going round the obstacle ({} waypoints)".format(label, len(path) - 2))
         cam.show(extra=[("via", body.points(w)[0, model.n], 0, (0, 255, 255)) for w in path[1:-1]] +
@@ -1360,7 +1456,33 @@ def main():
                          "150 cap without a stop)")
     ap.add_argument("--reteach", action="store_true")
     ap.add_argument("--teach-by-jog", action="store_true", help="jog the jaws around the object to teach the grab point")
+    ap.add_argument("--rviz", action="store_true",
+                    help="RViz follows the run (simulator/rviz_mirror.py: calibration, plan, motion); watch only, "
+                         "never touches the arm. Off by default; EV3_RVIZ=1 in the environment turns it on for "
+                         "every run")
+    ap.add_argument("--rviz-start", action="store_true", help="--rviz, and (re)start RViz in the container first")
+    ap.add_argument("--no-rviz", action="store_true", help="RViz off even if EV3_RVIZ=1")
+    ap.add_argument("--simulate", action="store_true",
+                    help="simulate each fetch first (simulator/sim_gate.py; played in RViz with --rviz): the real "
+                         "arm moves only if the simulation finishes without a collision. Off by default; "
+                         "EV3_SIMULATE=1 in the environment turns it on for every run")
+    ap.add_argument("--no-simulate", action="store_true", help="no simulation first, even if EV3_SIMULATE=1")
     args = ap.parse_args()
+    simulate = (args.simulate or os.environ.get("EV3_SIMULATE", "0").strip().lower() in ("1", "yes", "on", "true")) \
+        and not args.no_simulate
+    if simulate:
+        print("Each fetch is simulated first: the arm moves only if the simulation finds no collision")
+    global RV
+    rviz_on = (args.rviz or args.rviz_start or os.environ.get("EV3_RVIZ", "0").strip().lower() in ("1", "yes", "on", "true"))
+    if rviz_on and not args.no_rviz:
+        try:
+            if str(SIMULATOR) not in sys.path:
+                sys.path.append(str(SIMULATOR))
+            import rviz_mirror
+            RV = rviz_mirror.make(True, args.rviz_start)
+            print("RViz follows this run: http://localhost:6080")
+        except Exception as e:      # no RViz is no reason not to run
+            print("(--rviz not available: {}; going on without it)".format(e))
     rt.STALL_S = 1.0
     rt.RANGE_MAX = args.sweep_max
     given = {p.upper(): (float(lo), float(hi)) for p, lo, hi in args.range}
@@ -1414,6 +1536,8 @@ def main():
                         input("\n1) Put the arm in its HOME pose, clear the table around it, then Enter ")
                         brick.reset(ports)
                         cam.expect |= set(model.markers)
+                        RV.post("home", ports=ports, gripper=grip.port, markers=sorted(model.markers),
+                                reuse=rviz_snapshot(model))
                         shift = rezero_arm(brick, cam, model, args.dps)
                         err = None if shift is None else model.body_error(look_all(cam, model.markers))
                         if err is None:
@@ -1429,12 +1553,15 @@ def main():
                                       "{} {:+.0f}".format(p, d) for p, d in zip(model.joints, shift))))
                             record["rezero_deg"] = list(shift)
                             model.save()
+                            RV.post("learned", model=rviz_snapshot(model), reused=True)
                 if model is None:
                     brick.coast()
                     input("\n1) Put the arm in its HOME pose, clear the table around it, then Enter ")
                     brick.reset(ports)
-                    cam.look_poses()
+                    home_poses = cam.look_poses()
                     print("   arm markers in view: {}".format(sorted(cam.expect)))
+                    RV.post("home", ports=ports, gripper=grip.port, markers=sorted(cam.expect),
+                            poses={int(i): list(v) for i, v in home_poses.items() if i in cam.expect})
                     print("\n2) Finding my joints: each motor turns {:.0f} deg and back".format(args.wiggle))
                     disc = {}
                     record["discover"] = disc
@@ -1449,6 +1576,7 @@ def main():
                     if note:
                         print("   " + note)
                     disc.update({"joints": joints, "markers": markers, "still": still, "note": note})
+                    RV.post("discovered", joints=list(joints), markers=list(markers), still=list(still), note=note)
                     print("\n3) Joint ranges (slowly, each way until it stops)")
                     ranges = measure_ranges(brick, joints, given)
                     print("\n4) Learning my shape: each joint alone through its range")
@@ -1477,6 +1605,7 @@ def main():
                         if input("   Use it anyway? [y/N] ").strip().lower() != "y":
                             raise rt.Stop("shape fit too rough: not saved")
                     model.save()
+                    RV.post("learned", model=rviz_snapshot(model))
 
                 # which way each motor last turned: where the camera sees the links after each
                 # way is how motor_targets() learns the play this run
@@ -1524,6 +1653,7 @@ def main():
                     print("   grab point taught: ({:.1f}, {:.1f}) cm in marker {}'s frame".format(
                         *model.tool, model.markers[-1]))
                     record["teach"] = {"object_cm": list(obj), "tool": model.tool.tolist()}
+                    RV.post("taught", model=rviz_snapshot(model))
                     move_enc(brick, model.joints, [0.0] * model.n, args.dps)
 
                 # 6. Fetch -----------------------------------------------------------------------
@@ -1537,6 +1667,7 @@ def main():
                                  dest=dest_aim(model, poses[args.dest][:2], encoders(brick, model.joints))
                                  if args.dest in poses else None)
                     cam.show(text="ready: stand the object's BASE in the green (s in this window: save a picture)")
+                    RV.post("ready")
                     cmd = input("\n6) Put the object (marker {}) and the destination marker ({}) down, then Enter "
                                 "(m = look again and redraw the green area first; q = quit) ".format(
                                     args.object, args.dest)).strip().lower()
@@ -1552,6 +1683,7 @@ def main():
                     obj, dest = poses[args.object][:2], poses[args.dest][:2]
                     dest_marker = dest
                     dest = dest_aim(model, dest, encoders(brick, model.joints), say=True)
+                    RV.post("targets", obj=obj.tolist(), dest=dest_marker.tolist())
                     run = {"object_cm": obj.tolist(), "dest_cm": dest.tolist(), "steps": [], "checks": []}
                     # a joint stuck during the last fetch (the object dragging, a cable) is not
                     # stuck for this one: every fetch starts with the full ranges
@@ -1569,9 +1701,12 @@ def main():
                                              "r": float(o.r)} for o in AVOID["obstacles"]]
                         if AVOID["obstacles"]:
                             refused = clear_way(cam, brick, model, obj, dest, heights)
+                    if not refused and simulate:
+                        refused = simulate_first(brick, model, obj, dest, args, run)
                     if refused:
                         run["refused"] = "; ".join("{}: {}".format(*r) for r in refused)
                         print("   REFUSED: " + run["refused"])
+                        RV.post("refused", why=run["refused"])
                         continue
                     kw = dict(heights=heights, log=run["checks"])
                     held = False
@@ -1623,9 +1758,12 @@ def main():
                                 print("   DONE: object is {:.1f} cm from the destination marker".format(off))
                             else:
                                 print("   PLACED, BUT {:.1f} cm from the destination marker".format(off))
+                            RV.post("status", title="6) DONE" if off <= PLACED_OK_CM else "6) PLACED, but off",
+                                    line="object {:.1f} cm from the destination".format(off))
                     except rt.Stop as e:
                         brick.stop()
                         print("   BLOCKED: {} -- going home".format(e))
+                        RV.post("status", title="6) BLOCKED: going home", line=str(e))
                         run["blocked"] = str(e)
                         try:
                             go_home(brick, cam, model, args.dps, heights, carrying=held)
@@ -1641,6 +1779,7 @@ def main():
                 print("\nStopped (Ctrl-C).")
             brick.coast()
     finally:
+        RV.close()
         cam.close()
         record["obstacle_log"] = OBSTACLE_LOG
         out.write_text(json.dumps(record, indent=1, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))

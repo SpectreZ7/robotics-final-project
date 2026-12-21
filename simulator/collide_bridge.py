@@ -26,7 +26,8 @@ import numpy as np
 import URDF_translator as ut
 
 DEG = math.pi / 180
-BODY = {"link_radius_cm": 3.5, "jaw_cm": 3.0}   # chain_pick_place's --link-radius, --jaw-cm
+# chain_pick_place's --jaw-cm, --gripper-width; its --link-radius is collide.LINK_R (4.3 since Dec 18)
+BODY = {"jaw_cm": 3.0, "gripper_width_cm": 8.3}
 MARKER_OBSTACLE = {"length_cm": 16.5, "depth_cm": 3.0, "height_cm": 12.0, "across": False}   # its --obstacle-*
 
 
@@ -97,7 +98,8 @@ def chain_of(arm):
 def body_of(arm, mission):
     """The arm's body as chain_pick_place sees it; the carried object is the mission's."""
     b = dict(BODY, **(mission.get("body") or {}))
-    return COLLIDE.Body(chain_of(arm), link_r=b["link_radius_cm"], jaw_cm=b["jaw_cm"],
+    return COLLIDE.Body(chain_of(arm), link_r=b.get("link_radius_cm", COLLIDE.LINK_R), jaw_cm=b["jaw_cm"],
+                        grip_r=b["gripper_width_cm"] / 2,
                         object_r=mission["object_radius_cm"])
 
 
